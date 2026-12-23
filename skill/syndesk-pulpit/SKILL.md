@@ -46,7 +46,7 @@ Wszystkie są opcjonalne. Pole pominięte zostaje bez zmian, ale `layout` i `sho
 | `depthAuto` | `true` / `false`, zegar za pierwszym planem tapety |
 | `perf` | `auto`, `full`, `light` (tryb lekki dla słabszego komputera) |
 
-Widget: `{"type":"clock","x":5,"y":9,"s":1,"o":{"style":"minimal"}}`. `x` i `y` to lewy górny róg w procentach ekranu, `s` to skala 0.4–3.
+Widget: `{"type":"clock","x":5,"y":9,"s":1,"o":{"style":"minimal"}}`. `x` i `y` to lewy górny róg w procentach ekranu, `s` to skala 0.4–3. Układ zapisuje się dla obecnego ekranu (`info.screen`), na innym ekranie skaluje się sam. Widgety, które na siebie nachodzą, SynDesk zmniejszy albo rozsunie.
 
 Rozmiary przy `s` = 1 na ekranie 1920×1080, w pikselach: clock 470×310 (minimal 470×205, stack 470×345, mono 470×80, pill 420×120, giant 780×350, word 900×235, wide 1240×210, date 700×285), weather 190×105, wave 445×76, music 380×136, dock 780×130 (grid do 780×330), perf 260×108, market 300×166, shortcuts 490×100, cal 252×244, world 150×80, note 250×100, claude 165×38. `dock`, `music`, `wave`, `shortcuts`, `note` i `claude` mogą być tylko raz.
 

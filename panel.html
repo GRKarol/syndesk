@@ -1,4 +1,4 @@
-<!doctype html><html lang="pl"><head><meta charset="utf-8"><link rel="stylesheet" href="glass.css">
+<!doctype html><html lang="pl" data-zoom><head><meta charset="utf-8"><link rel="stylesheet" href="glass.css">
 <style>
 #card{position:absolute;left:14px;top:14px;bottom:14px;width:432px;display:flex;flex-direction:column;padding:18px 16px 14px;transform:translateX(-112%);opacity:0;transform-origin:0 50%;
   transition:transform var(--dur,260ms) var(--ez,var(--ease)),opacity calc(var(--dur,260ms)*.7) ease,filter var(--dur,260ms) ease!important;will-change:transform,opacity}
@@ -60,7 +60,7 @@ body.open #card{transform:none!important;opacity:1;filter:none}
     <div class="sp"></div><span class="hint">Esc zamyka · ↑↓ Enter</span><div class="btn sm" id="x" title="Zamknij panel"></div>
   </div>
 </div>
-<script src="palette.js"></script><script src="icons.js"></script><script src="common.js"></script><script src="i18n.js"></script>
+<script src="palette.js"></script><script src="fit.js"></script><script src="icons.js"></script><script src="common.js"></script><script src="i18n.js"></script>
 <script>
 const PL_DAYS=['niedziela','poniedziałek','wtorek','środa','czwartek','piątek','sobota'],MONTHS=['stycznia','lutego','marca','kwietnia','maja','czerwca','lipca','sierpnia','września','października','listopada','grudnia'];
 let results=[],sel=0,seq=0,timer,armed=null,home=null,prepAt=0;

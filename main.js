@@ -106,11 +106,15 @@ const OLD_WALLS = path.join(os.homedir(), 'Pictures', 'SynDesk'), WALLS = fs.exi
 const BUILTIN = path.join(__dirname, 'assets', 'walls'), MASKS = path.join(__dirname, 'assets', 'masks');
 const PS = (f) => path.join(__dirname, f);
 const IMG_RE = /\.(jpe?g|png|webp|bmp|gif)$/i;
-const PANEL_W = 460;
+const FIT = require('./fit'), PANEL_W = 460;
 const NAT = PLATFORM.load(PLAT, { fold, lang: () => cfg.lang, log: m => dlog(m), ourPids: () => ourPids(), electron: require('electron') });   // null na Windows
 
 // widget Claude trafia do ukladu tylko u kogos, kto Claude naprawde ma
 const hasClaude = () => fs.existsSync(path.join(os.homedir(), '.claude')) || apps.some(a => fold(a.n) === 'claude');
+// layoutAt = ekran, dla ktorego zapisano uklad (fit.js). Starsze ustawienia go nie maja, wiec trzeba go odgadnac
+const here = () => { const b = deskBounds(); return { w: b.width, h: b.height }; };
+const layoutHome = c => FIT.okAt(c.layoutAt) ? c.layoutAt : FIT.guess(c.layout, here().w, here().h, PR.sizeOf, PR.PRESETS[c.preset] ? (w, h) => PR.layoutFor(c.preset, w, h) : null);
+function fixLayout(c) { if (!Array.isArray(c.layout)) { c.layout = presetLayout(c.preset); c.layoutAt = here(); } else if (!FIT.okAt(c.layoutAt)) c.layoutAt = layoutHome(c); }
 const presetLayout = id => { const b = deskBounds(); return PR.layoutFor(PR.PRESETS[id] ? id : PR.DEFAULT_PRESET, b.width, b.height, { claude: hasClaude() }); };
 
 const DEFAULT_UI = { font: 'system', glass: { alpha: 40, blur: 6, sheen: 70, lens: 100, sat: 150 }, accent: { mode: 'wall', color: '#8ab4ff' }, speed: 100, text: 'auto', glassApp: true, cover: 'tone' };
@@ -119,7 +123,7 @@ const DEFAULTS = {
   enabled: true, preset: PR.DEFAULT_PRESET, wallpaper: '', dim: 0.25, blur: 0, position: 'center',
   lang: 'pl', city: '', hideIcons: true, hideTaskbar: true, edgeOpen: true, autostart: false, lockSync: false, shortcuts: [],
   show: { weather: true, visualizer: false, bar: true, sysinfo: false, player: true, claude: true, dock: true },
-  ui: DEFAULT_UI, anim: DEFAULT_ANIM, layout: null, markets: ['btc', 'eth', '^spx', 'xauusd', 'usdpln', 'eurpln'], notifHidden: [], notifClear: 0, notify: NT.DEFAULT, lockWall: '', cursor: 'win',
+  ui: DEFAULT_UI, anim: DEFAULT_ANIM, layout: null, layoutAt: null, markets: ['btc', 'eth', '^spx', 'xauusd', 'usdpln', 'eurpln'], notifHidden: [], notifClear: 0, notify: NT.DEFAULT, lockWall: '', cursor: 'win',
   h12: false, tempF: false, weekSun: false, note: '', wallsV: 0, cursorLook: false,
   keys: HK.DEFAULTS, places: [], iconOver: {}, curtain: true, setupDone: true, perf: 'auto', depthAuto: true
 };
@@ -163,7 +167,7 @@ function loadCfg() {
   cfg.ui = mergeUi(DEFAULT_UI, cfg.ui); cfg.anim = mergeAnim(DEFAULT_ANIM, cfg.anim); cfg.notify = NT.merge(NT.DEFAULT, cfg.notify); cfg.notifHidden = NT.cleanHidden(cfg.notifHidden);
   // wylaczenie pulpitu (F11, tray, ustawienia) dziala tylko do konca sesji programu: po kazdym starcie SynDesk jest wlaczony
   if (cfg.enabled === false) dlog('start: enabled=false w configu, wymuszam true'); cfg.enabled = true;
-  if (!Array.isArray(cfg.layout)) cfg.layout = presetLayout(cfg.preset);
+  fixLayout(cfg);
   try { usage = JSON.parse(fs.readFileSync(USAGE_FILE, 'utf8')); } catch { usage = {}; }
 }
 function mergeUi(a, b) { b = b || {}; return { ...a, ...b, glass: { ...a.glass, ...(b.glass || {}) }, accent: { ...a.accent, ...(b.accent || {}) } }; }
@@ -176,7 +180,7 @@ function firstRunDefaults() {
   let langs = []; try { langs = app.getPreferredSystemLanguages(); } catch {} if (!langs.length) langs = [app.getLocale()];
   const lang = pickLang(langs);
   // pasek Windows chowamy dopiero po kreatorze: nikt nie ma stracic go z oczu bez uprzedzenia
-  Object.assign(cfg, { lang, markets: defaultMarkets(lang), preset: PR.FIRST_LOOK, dim: PR.PRESETS[PR.FIRST_LOOK].dim, ui: mergeUi(DEFAULT_UI, lookUi(PR.FIRST_LOOK)), hideTaskbar: false, hideIcons: false, autostart: false, setupDone: false, layout: null });
+  Object.assign(cfg, { lang, markets: defaultMarkets(lang), preset: PR.FIRST_LOOK, dim: PR.PRESETS[PR.FIRST_LOOK].dim, ui: mergeUi(DEFAULT_UI, lookUi(PR.FIRST_LOOK)), hideTaskbar: false, hideIcons: false, autostart: false, setupDone: false, layout: null, layoutAt: null });
 }
 function copyBuiltinWalls(all = true) {
   cfg.wallsV = 2; saveCfg();   // aktualizacja doklada raz tylko nowe tapety; skasowane przez uzytkownika nie wracaja
@@ -260,7 +264,7 @@ function snapRestore(id) {
   const prev = JSON.parse(JSON.stringify(cfg)), j = r.cfg;
   cfg = { ...DEFAULTS, ...j, show: { ...DEFAULTS.show, ...(j.show || {}) }, enabled: prev.enabled };
   cfg.ui = mergeUi(DEFAULT_UI, cfg.ui); cfg.anim = mergeAnim(DEFAULT_ANIM, cfg.anim); cfg.notify = NT.merge(NT.DEFAULT, cfg.notify); cfg.notifHidden = NT.cleanHidden(cfg.notifHidden);
-  if (!Array.isArray(cfg.layout)) cfg.layout = presetLayout(cfg.preset);
+  fixLayout(cfg);
   cfg.keys = HK.merge(cfg.keys);
   saveCfg(); applyEffects(prev); broadcast(); return true;
 }
@@ -334,13 +338,15 @@ function applyEffects(prev) {
   if (prev && JSON.stringify(prev.notify) !== JSON.stringify(cfg.notify)) notifyChanged(NT.merge(NT.DEFAULT, prev.notify));
   if (prev && prev.enabled !== cfg.enabled) isleEnv();
 }
+// uklad tak, jak wyglada na podanym ekranie (miniatury, opis dla AI)
+function shownLayout(c, sw, sh) { const at = layoutHome(c); return (c.layout || []).map(w => { const v = FIT.view(w, FIT.size0(PR.sizeOf, w, sh), at, sw, sh), r = q => Math.round(q * 100) / 100; return { ...w, x: r(v.x / sw * 100), y: r(v.y / sh * 100), s: r(v.S) }; }); }
 function setCfg(patch) {
   const prev = JSON.parse(JSON.stringify(cfg));
   // zmiana presetu podmienia caly wyglad, wiec kopia robi sie zawsze, bez limitu 3 minut
   const LK = patch.preset && PR.PRESETS[patch.preset] && PR.PRESETS[patch.preset].look, newPreset = patch.preset && (patch.preset !== cfg.preset || LK) && PR.PRESETS[patch.preset] && !patch.layout;
   if (newPreset || patch.layoutReset) { snapWrite(prev, 'Przed zmianą presetu', true); lastAutoSnap = Date.now(); } else autoSnap(prev);
-  if (patch.layoutReset) { delete patch.layoutReset; const own = upRead().find(x => x.id === cfg.preset); patch.layout = own && !patch.preset ? JSON.parse(JSON.stringify(own.cfg.layout)) : presetLayout(patch.preset || cfg.preset); }
-  if (newPreset) { const P = PR.PRESETS[patch.preset]; patch.layout = presetLayout(patch.preset); patch.position = 'center'; if (P.ui && !patch.ui) patch.ui = lookUi(patch.preset); else if (LK) patch.ui = mergeUi(lookUi(patch.preset), patch.ui); if (P.dim != null && patch.dim == null) patch.dim = P.dim;
+  if (patch.layoutReset) { delete patch.layoutReset; const own = upRead().find(x => x.id === cfg.preset); if (own && !patch.preset) { patch.layout = JSON.parse(JSON.stringify(own.cfg.layout)); patch.layoutAt = layoutHome(own.cfg); } else patch.layout = presetLayout(patch.preset || cfg.preset); }
+  if (newPreset) { const P = PR.PRESETS[patch.preset]; patch.layout = presetLayout(patch.preset); delete patch.layoutAt; patch.position = 'center'; if (P.ui && !patch.ui) patch.ui = lookUi(patch.preset); else if (LK) patch.ui = mergeUi(lookUi(patch.preset), patch.ui); if (P.dim != null && patch.dim == null) patch.dim = P.dim;
     if (LK) { patch.blur = patch.blur || 0; if (!patch.wallpaper) { const w = lookWall(patch.preset); if (w) patch.wallpaper = w; }
       // kursor wybrany recznie (np. bardzo duzy) zostaje; wyglad podmienia tylko zwykly albo ustawiony przez inny wyglad
       if (CAPS.cursor && !patch.cursor && (!cfg.cursor || cfg.cursor === 'win' || cfg.cursorLook)) { patch.cursor = P.cursor || 'win'; patch.cursorLook = patch.cursor !== 'win'; } } }
@@ -356,6 +362,7 @@ function setCfg(patch) {
   if (patch.ui) patch.ui = mergeUi(cfg.ui, patch.ui);
   if (patch.anim) patch.anim = mergeAnim(cfg.anim, patch.anim);
   if (patch.notify) patch.notify = NT.merge(cfg.notify, patch.notify);
+  if (patch.layout && !FIT.okAt(patch.layoutAt)) patch.layoutAt = here(); else if (!patch.layout) delete patch.layoutAt;
   cfg = { ...cfg, ...patch };
   saveCfg(); applyEffects(prev); broadcast();
 }
@@ -371,7 +378,7 @@ function pollApply() {
   if (changed.length) { snapWrite(JSON.parse(JSON.stringify(cfg)), 'Przed apply.json', true); lastAutoSnap = Date.now(); const { preset, ...rest } = r.patch; if (preset) setCfg({ preset, ...(preset === cfg.preset ? { layoutReset: 1 } : {}) }); if (Object.keys(rest).length) setCfg(rest); }
   const d = screen.getPrimaryDisplay().bounds;
   const out = { ok: !err, changed, problems: r.bad, info: { platform: PLAT, screen: { width: d.width, height: d.height }, presets: Object.keys(PR.PRESETS), widgets: APPLY.WIDGETS, apps: apps.map(a => a.n).slice(0, 500), wallpapers: listWalls().map(w => w.path),
-    current: { preset: cfg.preset, wallpaper: cfg.wallpaper, dim: cfg.dim, lang: cfg.lang, ui: cfg.ui, anim: cfg.anim, markets: cfg.markets, keys: cfg.keys, layout: (cfg.layout || []).map(({ type, x, y, s, o }) => ({ type, x, y, s, o })), shortcuts: (cfg.shortcuts || []).map(s => ({ name: s.name, steps: s.steps })) } } };
+    current: { preset: cfg.preset, wallpaper: cfg.wallpaper, dim: cfg.dim, lang: cfg.lang, ui: cfg.ui, anim: cfg.anim, markets: cfg.markets, keys: cfg.keys, layout: shownLayout(cfg, d.width, d.height).map(({ type, x, y, s, o }) => ({ type, x, y, s, o })), shortcuts: (cfg.shortcuts || []).map(s => ({ name: s.name, steps: s.steps })) } } };
   try { fs.writeFileSync(APPLY_OUT + '.tmp', JSON.stringify(out, null, 2)); fs.renameSync(APPLY_OUT + '.tmp', APPLY_OUT); } catch (e) { dlog('apply: ' + e.message); }
   dlog('apply.json: zmienione [' + changed.join(',') + '], uwag: ' + r.bad.length); applyBusy = false;
 }
@@ -510,6 +517,9 @@ function applyEnabled() {
 
 /* ---------- panel boczny, gorny pasek, konsola: okna ukryte gdy zamkniete (zero kosztu), tresc wsuwa sie CSS-em ---------- */
 const TOP_W = 920, TOP_H = 520;
+// panel, pasek i wyspa maleja razem z ekranem (common.js ustawia ten sam zoom w srodku okna)
+const uiZ = () => { const b = deskBounds(); return FIT.uiScale(b.width, b.height); };
+const topW = () => { const b = deskBounds(), z = uiZ(), w = Math.min(b.width, Math.round(TOP_W * z)); return { x: b.x + Math.round((b.width - w) / 2), y: topY(), width: w, height: Math.min(b.height, Math.round(TOP_H * z)) }; };
 let top = null, topOpen = false, topLeave = 0, topGrace = 0, conWin = null;
 const PANEL_ZONE = 470, panelTimer = new LeaveTimer(); let topPop = false, topLock = 0, topKey = false;
 const dwell = { l: 0, t: 0 }; let guardBusy = false, edgeCool = 0;
@@ -529,7 +539,7 @@ let relayT = null, lastGeo = ''; const geoKey = () => { const b = deskBounds(); 
 function relayout() {
   if (restored || geoKey() === lastGeo) return; lastGeo = geoKey(); const b = deskBounds(), q = (w, r, file) => { if (!w || w.isDestroyed()) return; w.setBounds({ x: r.x, y: r.y, width: r.width, height: r.height }); w.loadFile(path.join(__dirname, file), { query: { sw: String(b.width), sh: String(b.height), ox: String(r.x), oy: String(r.y) } }); };
   dlog('ekran: ' + lastGeo); closePanel(true); closeTop(true);
-  q(desk, b, 'desk.html'); q(panel, { x: b.x, y: topY(), width: PANEL_W, height: b.y + b.height - topY() }, 'panel.html'); q(top, { x: b.x + Math.round((b.width - TOP_W) / 2), y: topY(), width: TOP_W, height: TOP_H }, 'topbar.html');
+  q(desk, b, 'desk.html'); q(panel, { x: b.x, y: topY(), width: Math.round(PANEL_W * uiZ()), height: b.y + b.height - topY() }, 'panel.html'); q(top, topW(), 'topbar.html');
   if (isle && !isle.isDestroyed()) { isle.destroy(); setTimeout(() => { isleKey = ''; isleSend(); }, 300); }
   setTimeout(pinDesk, 300);
 }
@@ -545,11 +555,10 @@ const loaded = w => w.webContents.isLoading() ? new Promise(r => { const t = set
 function createPanel() {
   if (panel && !panel.isDestroyed()) panel.destroy(); if (top && !top.isDestroyed()) top.destroy(); overlayIdle();
   const b = deskBounds();
-  panel = overlay('panel.html', { x: b.x, y: topY(), width: PANEL_W, height: b.y + b.height - topY(), sw: b.width, sh: b.height });
+  panel = overlay('panel.html', { x: b.x, y: topY(), width: Math.round(PANEL_W * uiZ()), height: b.y + b.height - topY(), sw: b.width, sh: b.height });
   panel.on('blur', () => { if (Date.now() > panelLock) closePanel(); });
   const pw = panel; panel.on('closed', () => { if (panel === pw) panel = null; });
-  const tx = b.x + Math.round((b.width - TOP_W) / 2);
-  top = overlay('topbar.html', { x: tx, y: topY(), width: TOP_W, height: TOP_H, sw: b.width, sh: b.height });
+  top = overlay('topbar.html', { ...topW(), sw: b.width, sh: b.height });
   top.on('blur', () => { if (topOpen && (topPop || topKey) && Date.now() > topLock) closeTop(); });
   const tw = top; top.on('closed', () => { if (top === tw) top = null; });
 }
@@ -658,7 +667,7 @@ function edgePoll() {
       if (atT) { if (!dwell.t) { dwell.t = now; prepTop(); } else if (now - dwell.t >= Math.max(0, A.top.delay)) { dwell.t = 0; edgeConfirm('t'); } } else dwell.t = 0;
     } else { dwell.l = 0; dwell.t = 0; }
     // panel zamyka sie tylko po zjechaniu w PRAWO; o wyjatkach (wpisany tekst, otwarty formularz) decyduje sam panel
-    if (panelOpen && panel && !panel.isDestroyed() && panelTimer.update(inPanelZone(p, b, PANEL_ZONE), now, now > panelLock ? A.panel.close : 0)) panel.webContents.send('panel', 'leave');
+    if (panelOpen && panel && !panel.isDestroyed() && panelTimer.update(inPanelZone(p, b, PANEL_ZONE * uiZ()), now, now > panelLock ? A.panel.close : 0)) panel.webContents.send('panel', 'leave');
     // klik poza oknem paska: lapany takze wtedy, gdy pasek nigdy nie dostal fokusu
     if (topOpen && W && top && !top.isDestroyed()) { const hit = (W.aks(1) | W.aks(2)) & 0x8001; if (hit && now > topLock && !inRect(p, top.getBounds())) { closeTop(); return 40; } }
     if (topOpen && now > topGrace && A.top.close > 0) {
@@ -878,7 +887,7 @@ function iconFile(n) { if (!/^[\w-]+\.png$/.test(String(n))) return ''; try { re
 function stepApp(steps) { const m = /^\s*app\s+(.+)$/im.exec(steps || ''); if (!m) return null; const q = fold(m[1].trim()); return apps.find(x => fold(x.n) === q) || apps.find(x => fold(x.n).includes(q)) || null; }
 
 /* ---------- wlasne presety (osobny plik, zeby przywracanie kopii ustawien ich nie kasowalo) ---------- */
-const UP_FILE = path.join(DATA, 'presets.json'), UP_KEYS = ['layout', 'ui', 'anim', 'dim', 'blur', 'position', 'wallpaper'];
+const UP_FILE = path.join(DATA, 'presets.json'), UP_KEYS = ['layout', 'layoutAt', 'ui', 'anim', 'dim', 'blur', 'position', 'wallpaper'];
 function upRead() { try { const l = JSON.parse(fs.readFileSync(UP_FILE, 'utf8')); return Array.isArray(l) ? l.filter(x => x && x.id && x.cfg && Array.isArray(x.cfg.layout)) : []; } catch { return []; } }
 function upWrite(l) { fs.mkdirSync(DATA, { recursive: true }); fs.writeFileSync(UP_FILE + '.tmp', JSON.stringify(l)); fs.renameSync(UP_FILE + '.tmp', UP_FILE); }
 function upSave(name) {
@@ -886,7 +895,7 @@ function upSave(name) {
   if (old) { old.cfg = c; old.ts = Date.now(); } else l.push({ id: 'u' + Date.now().toString(36), name, ts: Date.now(), cfg: c });
   upWrite(l); const id = (old || l[l.length - 1]).id; cfg.preset = id; saveCfg(); broadcast(); return id;
 }
-function upApply(id) { const x = upRead().find(q => q.id === id); if (!x) return false; const pt = JSON.parse(JSON.stringify(x.cfg)); if (pt.wallpaper && !fs.existsSync(pt.wallpaper)) delete pt.wallpaper; snapWrite(cfg, 'Przed zmianą presetu', true); lastAutoSnap = Date.now(); setCfg({ ...pt, preset: id }); return true; }
+function upApply(id) { const x = upRead().find(q => q.id === id); if (!x) return false; const pt = JSON.parse(JSON.stringify(x.cfg)); if (pt.wallpaper && !fs.existsSync(pt.wallpaper)) delete pt.wallpaper; pt.layoutAt = layoutHome(pt); snapWrite(cfg, 'Przed zmianą presetu', true); lastAutoSnap = Date.now(); setCfg({ ...pt, preset: id }); return true; }
 
 /* ---------- zaslona: odblokowanie i start razem z Windows ---------- */
 const CURTAIN_MS = 6000, CURTAIN_BOOT_MS = 20000;
@@ -1303,7 +1312,7 @@ function notifClear() { cfg.notifClear = Date.now(); cfg.notifHidden = []; saveC
 const ISLE_W = 440, ISLE_H = 460, isl = new NT.Island();
 let isle = null, isleReady = false, isleRect = null, isleKey = '', isleMode = 'hidden', isleHide = null, isleOver = false, isleFull = false, isleDesk = true, isleChk = 0, isleBusy = null;
 const isleOn = () => cfg.enabled && cfg.notify.on && cfg.setupDone && !restored;
-const isleBounds = () => { const b = deskBounds(); return { x: b.x + Math.round((b.width - ISLE_W) / 2), y: topY(), width: ISLE_W, height: Math.min(ISLE_H, b.height) }; };
+const isleBounds = () => { const b = deskBounds(); return { x: b.x + Math.round((b.width - Math.round(ISLE_W * uiZ())) / 2), y: topY(), width: Math.round(ISLE_W * uiZ()), height: Math.min(Math.round(ISLE_H * uiZ()), b.height) }; };
 function createIsle() {
   if (isle && !isle.isDestroyed()) return;
   const b = deskBounds(), r = isleBounds(); isleReady = false; isleRect = null; isleOver = false;
@@ -1538,7 +1547,7 @@ function ipc() {
   ipcMain.handle('icon:pick', (_e, from) => pickIcon(from));
   ipcMain.handle('icon:file', (_e, n) => iconFile(n));
   ipcMain.handle('icon:step', (_e, steps) => { const a = stepApp(String(steps || '')); return a ? { type: 'app', key: 'app:' + a.appId, name: a.n, appId: a.appId } : null; });
-  ipcMain.handle('preset:list', () => ({ built: PR.list().map(p => p.look ? { ...p, shot: pathToFileURL(path.join(__dirname, 'assets', 'looks', `${p.id}-${cfg.lang === 'en' ? 'en' : 'pl'}.jpg`)).href } : p), own: upRead().map(x => ({ id: x.id, name: x.name, layout: x.cfg.layout })) }));
+  ipcMain.handle('preset:list', () => ({ built: PR.list().map(p => p.look ? { ...p, shot: pathToFileURL(path.join(__dirname, 'assets', 'looks', `${p.id}-${cfg.lang === 'en' ? 'en' : 'pl'}.jpg`)).href } : p), own: upRead().map(x => ({ id: x.id, name: x.name, layout: shownLayout(x.cfg, 1920, 1080) })) }));
   ipcMain.handle('preset:save', (_e, n) => upSave(n));
   ipcMain.handle('preset:apply', (_e, id) => upApply(String(id)));
   ipcMain.handle('preset:del', (_e, id) => { upWrite(upRead().filter(x => x.id !== id)); if (cfg.preset === id) { cfg.preset = ''; saveCfg(); broadcast(); } return true; });
@@ -1612,7 +1621,7 @@ function ipc() {
   ipcMain.handle('panel:open', (_e, add) => { openPanel(); if (add) setTimeout(() => panel && !panel.isDestroyed() && panel.webContents.send('panel', 'add'), 200); });
   ipcMain.handle('tray', () => trayApps());
   ipcMain.handle('claude:open', () => { closePanel(true); closeTop(true); openClaude(); });
-  ipcMain.handle('top:size', (_e, h) => { topBottom = Math.max(40, Math.min(TOP_H, Math.round(h))); });
+  ipcMain.handle('top:size', (_e, h) => { topBottom = Math.max(40, Math.min(topW().height, Math.round(h))); });
   ipcMain.handle('sc:run', (_e, id) => { const sc = (cfg.shortcuts || []).find(x => x.id === id); if (sc) runShortcut(sc); });
   ipcMain.handle('con:run', (_e, c, d) => runConsole(c, d));
   ipcMain.handle('con:close', () => { if (conWin && !conWin.isDestroyed()) { conWin.webContents.send('panel', 'close'); setTimeout(() => conWin && !conWin.isDestroyed() && conWin.destroy(), 220); } });

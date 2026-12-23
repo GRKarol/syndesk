@@ -1,4 +1,4 @@
-<!doctype html><html lang="pl"><head><meta charset="utf-8"><link rel="stylesheet" href="glass.css">
+<!doctype html><html lang="pl" data-zoom><head><meta charset="utf-8"><link rel="stylesheet" href="glass.css">
 <style>
 #isl{position:absolute;top:8px;left:50%;width:76px;height:32px;margin-left:-38px;border-radius:16px;opacity:0;transform:translateY(-14px) scale(.82);transform-origin:50% 0;pointer-events:none;
   --t:calc(.42s*var(--k));transition:width var(--t) var(--ease),height var(--t) var(--ease),margin-left var(--t) var(--ease),border-radius var(--t) var(--ease),opacity calc(.2s*var(--k)) ease,transform calc(.34s*var(--k)) var(--ease);will-change:width,height,transform;
@@ -26,7 +26,7 @@ body[data-w=crit] #isl{box-shadow:0 12px 34px rgba(0,0,0,.38),inset 0 0 0 1.5px 
 @media (prefers-reduced-motion:reduce){#isl,.v{transition-duration:.01s!important;transition-delay:0s!important}}
 </style></head><body data-m="hidden">
 <div id="isl" class="glass" data-acc="1"><i class="tint"></i><div class="v" id="vp"></div><div class="v" id="vc"></div><div class="v" id="vl"></div></div>
-<script src="palette.js"></script><script src="icons.js"></script><script src="common.js"></script><script src="i18n.js"></script>
+<script src="palette.js"></script><script src="fit.js"></script><script src="icons.js"></script><script src="common.js"></script><script src="i18n.js"></script>
 <script>
 let V={mode:'hidden',list:[],top:[],unread:0},prev='hidden',gT=0,seq=0;
 const ago=t=>{const m=Math.floor((Date.now()-t)/60000);return m<1?T('teraz','now'):m<60?m+' min':m<1440?Math.floor(m/60)+T(' godz.',' h'):Math.floor(m/1440)+T(' dn.',' d')};
@@ -53,7 +53,7 @@ const inner=()=>window.innerWidth;
 function apply(){
   const my=++seq,from=prev,m=V.mode;prev=m;fill();const c=V.card||V.top[0];document.body.dataset.w=m!=='list'&&c&&c.kind==='batt'&&c.critical?'crit':'';
   const go=()=>{if(my!==seq)return;document.body.dataset.m=m;document.body.classList.toggle('on',m!=='hidden');if(m==='hidden')return;
-    const [w,h]=size();pose(w,h);api.isleRect({x:Math.round((inner()-w)/2),y:0,width:w,height:h+8});
+    const [w,h]=size();pose(w,h);api.isleRect({x:Math.round((inner()-w*ZOOM)/2),y:0,width:Math.round(w*ZOOM),height:Math.round((h+8)*ZOOM)});
     clearTimeout(gT);layoutGlassForce();gT=setTimeout(layoutGlassForce,460)};
   // tresc z nieaktywnych widokow znika takze z pamieci okna
   clearTimeout(apply.w);apply.w=setTimeout(()=>{for(const [k,id] of [['pill','vp'],['card','vc'],['list','vl']])if(V.mode!==k)$(id).innerHTML=''},350);

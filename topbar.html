@@ -1,4 +1,4 @@
-<!doctype html><html lang="pl"><head><meta charset="utf-8"><link rel="stylesheet" href="glass.css">
+<!doctype html><html lang="pl" data-zoom><head><meta charset="utf-8"><link rel="stylesheet" href="glass.css">
 <style>
 #card{position:absolute;left:50%;top:8px;width:780px;margin-left:-390px;border-radius:22px;transform:translateY(-130%);opacity:0;transform-origin:50% 0;
   transition:transform var(--dur,260ms) var(--ez,var(--ease)),opacity calc(var(--dur,260ms)*.7) ease,filter var(--dur,260ms) ease!important;will-change:transform,opacity}
@@ -55,7 +55,7 @@ h3{margin:0 0 8px 4px}.nt .nx{width:24px;height:24px;border-radius:50%;display:g
   </div></div></div>
 </div>
 <div id="pp" class="glass"><div class="in"></div></div>
-<script src="palette.js"></script><script src="icons.js"></script><script src="common.js"></script><script src="i18n.js"></script>
+<script src="palette.js"></script><script src="fit.js"></script><script src="icons.js"></script><script src="common.js"></script><script src="i18n.js"></script>
 <script>
 let S=null,drag=false,open=false,drawerOn=false,mk=[],tick0=0;
 const put=(id,html)=>$(id).innerHTML=html;
@@ -84,7 +84,7 @@ const fmtN=(v,c)=>c+(v>=1000?Math.round(v).toLocaleString('pl-PL'):v.toFixed(v<1
 async function pullM(){mk=await api.markets()||[];put('mk',mk.length?mk.map(m=>`<div class="mkc"><div class="n"><span>${esc(m.n)}</span><span class="${m.chg>=0?'up':'dn'}">${m.chg>=0?'+':''}${m.chg.toFixed(1).replace('.',',')}%</span></div><div class="v">${fmtN(m.last,m.cur)}</div><svg viewBox="0 0 100 20" preserveAspectRatio="none"><polyline points="${spark(m.pts)}" fill="none" stroke="${m.rng>=0?'#7dffa8':'#ff8a8a'}" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg></div>`).join(''):'<div class="empty">Brak danych (offline?)</div>');fit()}
 async function pullT(){const t=await api.tray()||[];put('tray',t.length?t.map((x,i)=>`<div data-t="${i}" title="${esc(x.name)}">${icHtml(x)}</div>`).join(''):'<div class="empty">Brak rozpoznanych programów</div>');fillIcons($('tray'),t);$('tray').querySelectorAll('[data-t]').forEach(e=>e.onclick=()=>api.openItem(t[+e.dataset.t],'open',''))}
 // wysokosc okna, ktora "nalezy" do paska (main.js pilnuje po niej odjechania myszka)
-function fit(){const f=()=>{api.topSize(Math.max($('card').offsetHeight,pop?$('pp').offsetTop+$('pp').offsetHeight-8:0)+24);layoutGlassForce()};f();clearTimeout(fit.t);fit.t=setTimeout(f,340)}
+function fit(){const f=()=>{api.topSize(Math.max($('card').offsetHeight,pop?$('pp').offsetTop+$('pp').offsetHeight-8:0)*ZOOM+24);layoutGlassForce()};f();clearTimeout(fit.t);fit.t=setTimeout(f,340)}
 /* ---------- jedno okienko naraz: szuflada "more" albo male okienko pod ikona ---------- */
 let pop='',btT=0;
 const BTN={more:'bMore',notif:'bBell',bat:'bBat',wifi:'bWifi',bt:'bBt',vol:'bVol',pw:'bPw',cal:'tm'};
@@ -95,7 +95,7 @@ function setPop(k){
   if(k==='notif'||drawerOn)api.isleSeen();
   if(drawerOn){pullN();pullM();pullT()}
   if(small){calM=0;drawPop();if(k==='notif')pullN();
-    const r=$(BTN[k]).getBoundingClientRect(),c=$('card').getBoundingClientRect(),w=$('pp').offsetWidth;$('pp').style.left=Math.max(c.left,Math.min(c.right-w,r.left+r.width/2-w/2))+'px'}
+    const r=$(BTN[k]).getBoundingClientRect(),c=$('card').getBoundingClientRect(),w=$('pp').offsetWidth*ZOOM;$('pp').style.left=Math.max(c.left,Math.min(c.right-w,r.left+r.width/2-w/2))/ZOOM+'px'}
   fit()}
 let calM=0;
 const lnk=(u,n)=>`<span class="pill" data-u="${u}">${n}</span>`;

@@ -51,7 +51,7 @@ const PRESETS = {
 const DEFAULT_PRESET = 'flow', FIRST_LOOK = 'szczyt';   // FIRST_LOOK dostaje nowy uzytkownik
 const round = v => Math.round(v * 100) / 100;
 function layoutFor(id, sw = 1920, sh = 1080, opt = {}) {
-  const P = PRESETS[id] || PRESETS[DEFAULT_PRESET], k = Math.max(.55, Math.min(2.2, Math.min(sw / 1920, sh / 1080)));
+  const P = PRESETS[id] || PRESETS[DEFAULT_PRESET], k = Math.max(.4, Math.min(2.2, Math.min(sw / 1920, sh / 1080)));
   // zegar i pogoda rosna z wysokoscia; na waskim ekranie (4:3, pion) trzeba je zmniejszyc, zeby nie weszly na sasiadow
   const narrow = Math.min(1, (sw / sh) / (16 / 9));
   return P.items.filter(w => w.type !== 'claude' || opt.claude !== false).map(w => {

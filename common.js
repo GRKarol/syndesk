@@ -1,6 +1,8 @@
 /* wspolne: ikony, szklo dopasowane do tapety, odtwarzacz, Claude */
 const Q = new URLSearchParams(location.search);
 const SW = +Q.get('sw') || 1920, SH = +Q.get('sh') || 1080, OX = +Q.get('ox') || 0, OY = +Q.get('oy') || 0;
+// panel, pasek i wyspa: cala tresc w zoomie dobranym do ekranu (main.js liczy z tego samego wzoru rozmiar okna)
+const PZ = window.SynFit ? SynFit.uiScale(SW, SH) : 1, ZOOM = document.documentElement.dataset.zoom != null ? PZ : 1; if (ZOOM !== 1) document.documentElement.style.zoom = ZOOM;
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const ICON = {
@@ -72,7 +74,7 @@ async function loadGlass(fromUrl) {
   if (window.onGlass) window.onGlass();
 }
 function glassFromMsg(s) { if (!s.startsWith('glass:')) return false; const v = s.slice(6); if (v === 'wall') { if (glassFrom !== 'wall') loadGlass(); } else loadGlass(v); return true; }
-function absPos(el) { let x = 0, y = 0; while (el) { x += el.offsetLeft; y += el.offsetTop; el = el.offsetParent; } return { x, y }; }
+function absPos(el) { let x = 0, y = 0; while (el) { x += el.offsetLeft; y += el.offsetTop; el = el.offsetParent; } return { x: x * ZOOM, y: y * ZOOM }; }
 function layoutGlass() {
   if (!glassSrc) return;
   const k = glassSrc.width / SW;
@@ -80,9 +82,9 @@ function layoutGlass() {
     // pozycja i rozmiar z getBoundingClientRect: uwzglednia skale widgetu (transform) i przesuniecie sceny, w odroznieniu od offsetLeft
     // (dla widgetow ze skala != 1; reszta zostaje przy offsetLeft, bo panele wjezdzaja animacja transform i rect w trakcie ruchu bylby przesuniety)
     const W = el.offsetWidth, H = el.offsetHeight; if (!W || !H) return;
-    const r0 = el.getBoundingClientRect(), scaled = r0.width && Math.abs(r0.width / W - 1) > .02;
+    const r0 = el.getBoundingClientRect(), scaled = r0.width && (el.dataset.rect != null || Math.abs(r0.width / W / ZOOM - 1) > .02);
     const p0 = absPos(el);
-    const p = scaled ? { x: r0.left, y: r0.top } : p0, cw0 = scaled ? r0.width : W, ch0 = scaled ? r0.height : H;
+    const p = scaled ? { x: r0.left, y: r0.top } : p0, cw0 = scaled ? r0.width : W * ZOOM, ch0 = scaled ? r0.height : H * ZOOM;
     const key = [Math.round(OX + p.x), Math.round(OY + p.y), Math.round(cw0), Math.round(ch0)].join(',');
     if (el._gk === key) return; el._gk = key;
     let bg = el.querySelector(':scope>.gbg'), bg2 = el.querySelector(':scope>.gbg2');

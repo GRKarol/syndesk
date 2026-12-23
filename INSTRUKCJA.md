@@ -4,7 +4,7 @@ Instrukcja dla osoby, która ustawia wszystko sama. Jeśli wolisz zlecić to asy
 
 SynDesk zakłada na pulpit tapetę z zegarem, pogodą, muzyką i paskiem programów. Z lewej krawędzi ekranu wysuwa się panel z wyszukiwarką, z górnej pasek z głośnością, Wi-Fi i zasilaniem. Nie zmienia plików systemu i da się go wyłączyć jednym przyciskiem.
 
-Stan na wersję 1.5.0: Windows 11 to główny system, Linux działa w środowisku X11, a wersja na macOS nie była jeszcze uruchomiona na prawdziwym Macu.
+Stan na wersję 1.5.1: Windows 11 to główny system, Linux działa w środowisku X11, a wersja na macOS nie była jeszcze uruchomiona na prawdziwym Macu.
 
 ## 1. Instalacja
 
@@ -12,7 +12,7 @@ Wybierz swój system. Jeśli masz folder ze źródłami zamiast gotowej paczki, 
 
 ### Windows 11
 
-1. Uruchom `SynDesk-Setup-1.5.0.exe`.
+1. Uruchom `SynDesk-Setup-1.5.1.exe`.
 2. Instalator nie jest podpisany, więc Windows może pokazać okno „System Windows ochronił ten komputer”. Kliknij **Więcej informacji**, potem **Uruchom mimo to**. Zrób to tylko wtedy, gdy masz plik z zaufanego źródła.
 3. Instalator nie zadaje pytań i nie potrzebuje praw administratora. Po chwili SynDesk otworzy się sam.
 
@@ -21,9 +21,9 @@ Później uruchomisz go z menu Start, wpisując `SynDesk`.
 ### Linux
 
 1. Otwórz terminal w folderze z pobranym plikiem.
-2. Nadaj plikowi prawo do uruchamiania: `chmod +x SynDesk-1.5.0-*.AppImage`
-3. Uruchom go: `./SynDesk-1.5.0-x86_64.AppImage` (na procesorze ARM plik ma w nazwie `arm64`).
-4. Jeśli zobaczysz błąd o FUSE, uruchom tak: `APPIMAGE_EXTRACT_AND_RUN=1 ./SynDesk-1.5.0-x86_64.AppImage`
+2. Nadaj plikowi prawo do uruchamiania: `chmod +x SynDesk-1.5.1-*.AppImage`
+3. Uruchom go: `./SynDesk-1.5.1-x86_64.AppImage` (na procesorze ARM plik ma w nazwie `arm64`).
+4. Jeśli zobaczysz błąd o FUSE, uruchom tak: `APPIMAGE_EXTRACT_AND_RUN=1 ./SynDesk-1.5.1-x86_64.AppImage`
 
 Trzymaj plik w stałym miejscu, na przykład w `~/Aplikacje`. Autostart zapamiętuje jego ścieżkę, więc po przeniesieniu trzeba go wyłączyć i włączyć ponownie.
 
@@ -100,6 +100,9 @@ Własną tapetę dodasz w sekcji **Tapeta**, przyciskiem **Dodaj obrazy…**. Po
 5. Kliknij **Gotowe**.
 
 Przycisk **Dopasuj do tapety** rozmieści widgety sam, w spokojnych miejscach obrazu.
+
+### Inny ekran albo rozdzielczość
+Układ zmniejsza się i powiększa razem z ekranem, a widgety na siebie nie nachodzą. SynDesk pamięta, na jakim ekranie układ powstał, więc po powrocie na większy ekran wszystko wraca na swoje miejsce. Widget puszczony na innym odsuwa się w najbliższe wolne miejsce.
 
 ### Zegar za pierwszym planem
 

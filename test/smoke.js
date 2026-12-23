@@ -7,14 +7,14 @@ const DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'syndesk-smoke-')), env = { .
 const p = spawn(exe || require('electron'), exe ? extra : [...extra, path.join(__dirname, 'smoke-main.js')], { env, stdio: 'inherit', detached: !!exe && process.platform === 'linux' }); let code = null; p.on('exit', c => { code = c === null ? -1 : c; }); p.on('error', e => { console.log(e.message); code = -1; });
 const sleep = ms => new Promise(r => setTimeout(r, ms)), rd = f => { try { return fs.readFileSync(f, 'utf8'); } catch { return ''; } };
 (async () => {
-  let bad = 0; const end = Date.now() + (exe ? 60000 : 180000);
+  let bad = 0; const end = Date.now() + (exe ? 60000 : 270000);
   if (exe) {
     while (Date.now() < end && code === null && !fs.existsSync(path.join(DATA, 'ready.flag'))) await sleep(300);
     const up = fs.existsSync(path.join(DATA, 'ready.flag')); if (up) await sleep(4000); const l = rd(path.join(DATA, 'debug.log'));
     for (const [n, v] of [['pulpit zglasza gotowosc', up], ['program dalej dziala', code === null], ['bez bledow w logu', !/ (MAIN|REJ) /.test(l)]]) { if (!v) bad++; console.log(v ? 'OK  ' : 'ZLE ', n); }
     if (code === null) { fs.writeFileSync(path.join(DATA, 'taskbar.off'), '1'); p.kill(); for (let k = 0; k < 30 && code === null; k++) await sleep(200); if (code === null) p.kill('SIGKILL'); if (process.platform === 'linux') try { process.kill(-p.pid, 'SIGKILL'); } catch {} }   // AppImage bez FUSE: program jest potomkiem i przezywa zabicie rodzica
   } else {
-    while (Date.now() < end && code === null) await sleep(300); if (code === null) { bad++; console.log('ZLE  program nie skonczyl w 3 minuty'); p.kill('SIGKILL'); }
+    while (Date.now() < end && code === null) await sleep(300); if (code === null) { bad++; console.log('ZLE  program nie skonczyl w 4,5 minuty'); p.kill('SIGKILL'); }
     let r = []; try { r = JSON.parse(rd(path.join(OUT, 'wynik.json'))); } catch {} if (!r.length) { bad++; console.log('ZLE  brak wyniku, kod ' + code); }
     for (const x of r) { if (!x.ok) bad++; console.log(x.ok ? 'OK  ' : 'ZLE ', x.n, x.x || ''); }
     if (process.platform === 'win32') { let l = ''; for (let k = 0; k < 100 && !/koniec\s*$/.test(l = rd(path.join(DATA, 'boot.log'))); k++) await sleep(200);

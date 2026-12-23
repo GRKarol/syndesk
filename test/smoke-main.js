@@ -29,6 +29,9 @@ app.whenReady().then(async () => {
     await js('panel.html', "document.getElementById('tgl').click();1"); await sleep(400); ok('zasilanie: pytanie', /komputer|computer/i.test(await js('panel.html', "document.getElementById('off').textContent")));
     await js('panel.html', "document.querySelector('[data-off=no]').click();1"); await sleep(400); ok('zasilanie: Anuluj nic nie robi', !/zasilanie/.test(log()), log());
     await js('panel.html', "document.getElementById('tgl').click();document.querySelector('[data-off=yes]').click();1"); await sleep(800); ok('zasilanie: polecenie tylko w logu (DRY)', /zasilanie DRY: /.test(log()), log());
+    // kazdy uklad na tym ekranie: prawdziwe prostokaty widgetow nie moga na siebie nachodzic ani wychodzic poza ekran
+    for (const id of Object.keys(require('../presets').PRESETS).filter(k => k !== 'clean')) { await js('desk.html', `api.setCfg({preset:${JSON.stringify(id)}});1`); await sleep(1100);
+      const r = await js('desk.html', `(()=>{const R=shown().map(e=>({t:e.dataset.t,...e._r})),o=[];R.forEach((a,i)=>{if(a.x<-1||a.y<-1||a.x+a.w>innerWidth+1||a.y+a.h>innerHeight+1)o.push(a.t+' poza ekranem');R.slice(i+1).forEach(b=>{if(SynFit.hit(a,b))o.push(a.t+' na '+b.t)})});return {n:R.length,o}})()`); ok('uklad ' + id + ': nic nie nachodzi', r.n > 0 && !r.o.length, JSON.stringify(r)); }
     // pierwszy plan nieznanego zdjecia: kopia tapety z dopisanym bajtem nie pasuje do gotowych masek, wiec program musi ja policzyc sam
     const wall = path.join(app.getPath('temp'), 'syn-proba-' + process.pid + '.jpg'); fs.writeFileSync(wall, Buffer.concat([fs.readFileSync(path.join(__dirname, '../assets/walls/syndesk-szczyt-i-ksiezyc.jpg')), Buffer.from([0])]));
     await js('desk.html', `api.setCfg({wallpaper:${JSON.stringify(wall)},layout:[{id:'z',type:'clock',x:5,y:8,s:1.1,o:{style:'skew'}}]});1`); const dd = path.join(DATA, 'depth');

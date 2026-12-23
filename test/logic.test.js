@@ -161,3 +161,12 @@ test('gotowe wyglady: tapeta, miniatury i licencja sa w pakiecie, wartosci miesz
   }
   for (const f of fs.readdirSync(path.join(root, 'assets/walls'))) if (/\.jpg$/.test(f) && !/^syndesk-\d/.test(f)) assert.ok(lic.includes(f), 'bez licencji: ' + f);
 });
+
+test('bateria: symulacja SYNDESK_BATTERY, po naladowaniu i kolejnym spadku ostrzega znowu', () => {
+  assert.deepEqual(N.parseSim('15'), { has: true, charging: false, pct: 15, mins: 0 });
+  assert.deepEqual(N.parseSim(' 5,charging,mins=8\n'), { has: true, charging: true, pct: 5, mins: 8 });
+  assert.equal(N.parseSim('none').has, false); for (const s of ['', 'abc', '101', '-1']) assert.equal(N.parseSim(s), null);
+  const b = new N.Battery(), u = v => b.update(N.parseSim(v), [15, 5]);
+  assert.equal(u('none'), null); assert.equal(u('15').alert, 15); assert.equal(u('5').critical, true);
+  assert.deepEqual(u('5,charging'), { clear: true }); assert.equal(u('15').alert, 15); assert.equal(u('5').alert, 5);
+});

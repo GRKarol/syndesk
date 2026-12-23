@@ -81,7 +81,7 @@ function nativeActivate(h) {
 function fgIsFull() {
   if (!W) return false; const h = W.fg(); if (!h) return false; const c = wClass(h);
   if (/^(Progman|WorkerW|Shell_TrayWnd)$/.test(c)) return false;
-  if ([desk, panel, top, settings, isle].some(w => w && !w.isDestroyed() && hwndOf(w) === h)) return false;
+  if ([desk, panel, top, settings, isle, bw].some(w => w && !w.isDestroyed() && hwndOf(w) === h)) return false;
   if (W.zoomed(h)) return false;
   const r = wRect(h); if (!r) return false; const d = screen.getDisplayNearestPoint({ x: r.l + 10, y: r.t + 10 }).bounds, sf = screen.getPrimaryDisplay().scaleFactor || 1;
   return r.l <= d.x * sf && r.t <= d.y * sf && r.r >= (d.x + d.width) * sf && r.b >= (d.y + d.height) * sf;
@@ -272,7 +272,7 @@ let usageTimer = null;
 function saveUsageNow() { fs.mkdirSync(DATA, { recursive: true }); fs.writeFileSync(USAGE_FILE, JSON.stringify(usage)); }
 function saveUsageSoon() { clearTimeout(usageTimer); usageTimer = setTimeout(() => { try { saveUsageNow(); } catch {} }, 1500); }
 function broadcast() {
-  for (const w of [desk, settings, panel, top, conWin, setupWin, helpWin, isle]) if (w && !w.isDestroyed()) w.webContents.send('config', cfgOut());
+  for (const w of [desk, settings, panel, top, conWin, setupWin, helpWin, isle, bw]) if (w && !w.isDestroyed()) w.webContents.send('config', cfgOut());
   refreshTray();
 }
 
@@ -336,7 +336,7 @@ function applyEffects(prev) {
   if (prev ? prev.cursor !== cfg.cursor : cfg.cursor && cfg.cursor !== 'win') applyCursor(cfg.cursor);
   if (!prev || JSON.stringify(prev.keys) !== JSON.stringify(cfg.keys)) registerKeys();
   if (prev && JSON.stringify(prev.notify) !== JSON.stringify(cfg.notify)) notifyChanged(NT.merge(NT.DEFAULT, prev.notify));
-  if (prev && prev.enabled !== cfg.enabled) isleEnv();
+  if (prev && prev.enabled !== cfg.enabled) { isleEnv(); battSync(); }
 }
 // uklad tak, jak wyglada na podanym ekranie (miniatury, opis dla AI)
 function shownLayout(c, sw, sh) { const at = layoutHome(c); return (c.layout || []).map(w => { const v = FIT.view(w, FIT.size0(PR.sizeOf, w, sh), at, sw, sh), r = q => Math.round(q * 100) / 100; return { ...w, x: r(v.x / sw * 100), y: r(v.y / sh * 100), s: r(v.S) }; }); }
@@ -567,7 +567,7 @@ let capBusy = null, capAt = 0;
 function fgIsDesk() {
   if (!W) return true; const h = W.fg(); if (!h) return true; const c = wClass(h);
   if (/^(Progman|WorkerW|Shell_TrayWnd)$/.test(c)) return true;
-  return [desk, panel, top, isle].some(w => w && !w.isDestroyed() && hwndOf(w) === h);
+  return [desk, panel, top, isle, bw].some(w => w && !w.isDestroyed() && hwndOf(w) === h);
 }
 function captureUnder() {
   if (!CAPS.glassApp || lite()) return Promise.resolve('wall');
@@ -1362,21 +1362,70 @@ function isleTick() {
   if (W && isl.mode === 'list') { const hit = W.aks(1) & 0x8001; if (hit && !over) isl.close(); }   // klik obok zamyka historie
   isl.tick(over, isleDesk); isleSend();
 }
-/* bateria */
-const BATT_FILE = path.join(DATA, 'battery.json'); let battery = new NT.Battery([]), battLast = null, battBusy = false;
+/* ---------- bateria: osobne okno ostrzezenia, niezalezne od wyspy ---------- */
+// Karta wyspy znikala po kilku sekundach i milczala nad pelnym ekranem. Ostrzezenie o baterii wisi, az ktos kliknie OK albo podlaczy ladowarke.
+const BATT_FILE = path.join(DATA, 'battery.json'); let battery = new NT.Battery([]), battBusy = false;
+const BATT_SIM = process.env.SYNDESK_BATTERY;   // tylko proby: "15", "5,charging", "none" albo plik z taka linia
+const battOn = () => cfg.enabled && cfg.notify.battery && cfg.setupDone && !restored;
+const BW = { low: [520, 132], crit: [560, 250] };
+let bw = null, bwReady = false, bwWarn = null, bwTop = null;
+function battSave() { try { fs.writeFileSync(BATT_FILE, JSON.stringify({ fired: [...battery.fired], open: bwWarn && !bwWarn.test ? { level: bwWarn.level, critical: bwWarn.critical } : null })); } catch {} }
+function battBounds(critical) {
+  const d = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()), b = d.bounds, z = FIT.uiScale(b.width, b.height), [w, h] = (critical ? BW.crit : BW.low).map(v => Math.round(v * z));
+  return { b, x: b.x + Math.round((b.width - w) / 2), y: critical ? b.y + Math.round((b.height - h) / 2) : Math.max(b.y, d.workArea.y) + Math.round(64 * z), width: w, height: h };
+}
+function battRaise() { if (bw && !bw.isDestroyed() && bw.isVisible()) { bw.setAlwaysOnTop(true, 'screen-saver'); bw.moveTop(); } }
+function battSend() { if (bw && !bw.isDestroyed() && bwReady && bwWarn) bw.webContents.send('battwarn', { pct: bwWarn.pct, mins: bwWarn.mins, critical: bwWarn.critical, lite: lite() }); }
+function battShow(warn) {
+  battClose(); bwWarn = warn;
+  const { b, ...r } = battBounds(warn.critical);
+  // focusable:false + showInactive: gra albo dokument dalej ma klawiature
+  const w = bw = new BrowserWindow({ ...r, ...MACWIN, frame: false, transparent: true, backgroundColor: '#00000000', hasShadow: false, thickFrame: false, focusable: false,
+    skipTaskbar: true, resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false, alwaysOnTop: true, show: false,
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, backgroundThrottling: false } });
+  const hw = hwndOf(w); w.setAlwaysOnTop(true, 'screen-saver'); w.setMenu(null); subclassDesk(hw);
+  if (PLAT === 'darwin') try { w.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true }); } catch (e) { dlog('przestrzenie: ' + e.message); }
+  w.webContents.on('render-process-gone', () => { try { w.destroy(); } catch {} });
+  w.on('closed', () => { subbed.delete(hw); if (bw === w) { bw = null; bwReady = false; } });
+  w.loadFile(path.join(__dirname, 'battwarn.html'), { query: { sw: String(b.width), sh: String(b.height) } });
+  bwTop = setInterval(battRaise, 2000);
+  if (warn.critical) shell.beep();   // gra na wylacznosc zaslania kazde okno, dzwiek dochodzi i tak
+}
+function battClose() {
+  clearInterval(bwTop); bwTop = null; bwWarn = null; bwReady = false;
+  const w = bw; bw = null; if (w && !w.isDestroyed()) w.destroy();
+}
 async function readBattery() {
+  if (BATT_SIM !== undefined) { let v = BATT_SIM; try { v = fs.readFileSync(BATT_SIM, 'utf8'); } catch {} return NT.parseSim(v); }
   if (W) { const b = Buffer.alloc(12); if (!W.power(b)) return null; const ac = b[0], fl = b[1], pct = b[2], s = b.readUInt32LE(4); if (ac > 1) return null; return { has: !(fl & 128), charging: ac === 1, pct: pct > 100 ? -1 : pct, mins: s === 0xffffffff ? 0 : Math.round(s / 60) }; }
   const s = await sysReq('status', 4000); return s && s.batt !== undefined ? { has: !!s.hasBatt, charging: !!s.charging, pct: s.batt, mins: s.mins > 0 ? Math.round(s.mins / 60) : 0 } : null;
 }
 async function pollBattery() {
-  if (battBusy || !isleOn() || !cfg.notify.battery || (!W && sleepy)) return; battBusy = true;
+  // bezczynnosc (film bez ruszania mysza) nie wylacza ostrzezen; blokada i uspienie na Linuksie i macOS tak
+  if (battBusy || !battOn() || (!W && sleepy && sleepWhy !== 'idle')) return; battBusy = true;
   try {
-    const s = await readBattery(); if (!s) return; battLast = s; const before = [...battery.fired].join(), r = battery.update(s, cfg.notify.levels);
-    if ([...battery.fired].join() !== before) try { fs.writeFileSync(BATT_FILE, JSON.stringify({ fired: [...battery.fired] })); } catch {}
-    if (r && r.alert) { dlog('bateria: prog ' + r.alert); await islePush([{ kind: 'batt', key: 'batt' + r.alert, pct: s.pct, mins: s.mins, critical: r.critical, t: Date.now() }]); }
-    else if (r && r.clear) { isl.charger(s.pct); isleSend(); }
-    else if (s.charging && isl.hist.some(i => i.kind === 'batt' && i.key !== 'batt-test')) { isl.filter(i => i.kind !== 'batt'); isleSend(); }
+    const s = await readBattery(); if (!s || !battOn()) return;
+    const before = [...battery.fired].join(), r = battery.update(s, cfg.notify.levels);
+    if (r && r.alert) { dlog('bateria: prog ' + r.alert); battShow({ level: r.alert, critical: r.critical, pct: s.pct, mins: s.mins }); }
+    else if (bwWarn && !bwWarn.test) {
+      if (s.has && s.charging) { battClose(); if (isleOn()) { await isleCheck(); isleEnv(); isl.charger(s.pct); isleSend(); } }
+      else if (s.has && s.pct >= 0 && s.pct <= 100) { if (s.pct > bwWarn.level + 5) battClose(); else { Object.assign(bwWarn, { pct: s.pct, mins: s.mins }); if (!bw) battShow(bwWarn); else battSend(); } }
+    }
+    if (r || before !== [...battery.fired].join() || (!bwWarn && battOpen)) battSave();
+    // otwarte przy zamknieciu programu: wraca, dopoki nikt nie kliknal
+    if (battOpen) { const o = battOpen; battOpen = null; if (!bwWarn && s.has && !s.charging && s.pct >= 0 && s.pct <= o.level + 5) { battShow({ ...o, pct: s.pct, mins: s.mins }); battSave(); } }
   } catch (e) { dlog('bateria ' + e.message); } finally { battBusy = false; }
+}
+let battOpen = null;
+function battSync() {
+  if (!cfg.notify.battery) { battery = new NT.Battery([]); battOpen = null; battClose(); }
+  else if (!battOn()) { if (bwWarn && !bwWarn.test) battOpen = { level: bwWarn.level, critical: bwWarn.critical }; battClose(); }
+  else pollBattery();
+}
+function battIpc() {
+  const mine = e => bw && !bw.isDestroyed() && e.sender === bw.webContents;
+  ipcMain.on('battwarn:ready', e => { if (!mine(e)) return; bwReady = true; battSend(); bw.showInactive(); battRaise(); });
+  ipcMain.on('battwarn:ok', e => { if (!mine(e)) return; const test = bwWarn && bwWarn.test; battClose(); if (!test) battSave(); });
 }
 /* powiadomienia programow: co 2 s sprawdzamy tylko, czy baza sie zmienila */
 let ntBusy = false;
@@ -1390,13 +1439,12 @@ async function pollToasts() {
 }
 function notifyChanged(old) {
   const n = cfg.notify; if (!n.windows || !n.on || !old.windows || !old.on) { fresh.reset(); ntRetry = 0; }
-  isl.filter(i => n.on && (i.kind !== 'batt' || n.battery) && (i.kind !== 'toast' || (n.windows && NT.allowed(n, i.aid))));
-  if (!n.on || !n.battery) battery = new NT.Battery([]);
-  isleEnv(); if (n.on && n.battery) pollBattery();
+  isl.filter(i => n.on && (i.kind !== 'toast' || (n.windows && NT.allowed(n, i.aid))));
+  isleEnv(); battSync();
 }
 function isleStart() {
-  try { battery = new NT.Battery(JSON.parse(fs.readFileSync(BATT_FILE, 'utf8')).fired); } catch {}
-  const it = () => { isleTick(); setTimeout(it, !isl.active ? 700 : isl.mode === 'hidden' ? 300 : 60); }; it(); setInterval(pollToasts, 3000); setInterval(pollBattery, W ? 20000 : 60000); setTimeout(pollBattery, 8000);
+  try { const j = JSON.parse(fs.readFileSync(BATT_FILE, 'utf8')); battery = new NT.Battery(j.fired); battOpen = j.open && j.open.level ? j.open : null; } catch {}
+  const it = () => { isleTick(); setTimeout(it, !isl.active ? 700 : isl.mode === 'hidden' ? 300 : 60); }; it(); setInterval(pollToasts, 3000); setInterval(pollBattery, BATT_SIM !== undefined ? 500 : W ? 20000 : 60000); setTimeout(pollBattery, BATT_SIM !== undefined ? 1500 : 8000);
   for (const ev of ['on-ac', 'on-battery']) powerMonitor.on(ev, () => { pollBattery(); setTimeout(pollBattery, 1500); });
 }
 function isleIpc() {
@@ -1412,9 +1460,7 @@ function isleIpc() {
   ipcMain.handle('isle:count', () => isleOn() ? isl.unread : 0);
   ipcMain.handle('notify:info', async () => { const r = await readToasts(), n = seenApps || {}, keys = [...new Set([...Object.keys(n), ...Object.keys(cfg.notify.apps)])];
     return { ok: !!r, apps: keys.map(k => ({ key: k, name: n[k] || NT.appName(k), on: NT.allowed(cfg.notify, k) })).sort((a, b) => a.name.localeCompare(b.name, 'pl')) }; });
-  ipcMain.handle('notify:test', (_e, what) => { const t = Date.now(); return islePush(what === 'batt'
-    ? [{ kind: 'batt', key: 'batt-test', pct: 15, mins: 25, t }]
-    : [{ kind: 'self', key: 'test' + t, app: 'SynDesk', title: tl('Tak wygląda powiadomienie', 'This is what a notification looks like'), body: tl('Kliknij, żeby zobaczyć ostatnie.', 'Click to see the recent ones.'), t }]); });
+  ipcMain.handle('notify:test', (_e, what) => { const t = Date.now(); if (what === 'batt' || what === 'batt5') { const crit = what === 'batt5'; return battShow({ level: crit ? 5 : 15, critical: crit, pct: crit ? 5 : 15, mins: crit ? 8 : 25, test: true }); } return islePush([{ kind: 'self', key: 'test' + t, app: 'SynDesk', title: tl('Tak wygląda powiadomienie', 'This is what a notification looks like'), body: tl('Kliknij, żeby zobaczyć ostatnie.', 'Click to see the recent ones.'), t }]); });
 }
 
 /* ---------- odtwarzacz (Spotify / SMTC) ---------- */
@@ -1627,7 +1673,7 @@ function ipc() {
   ipcMain.handle('con:close', () => { if (conWin && !conWin.isDestroyed()) { conWin.webContents.send('panel', 'close'); setTimeout(() => conWin && !conWin.isDestroyed() && conWin.destroy(), 220); } });
   ipcMain.handle('con:info', () => ({ cwd: os.homedir(), user: os.userInfo().username, host: os.hostname() }));
   ipcMain.handle('notifs', () => readNotifs());
-  isleIpc();
+  isleIpc(); battIpc();
   ipcMain.handle('notif:hide', (_e, k) => { cfg.notifHidden = [...(cfg.notifHidden || []), String(k)].slice(-200); saveCfg(); isl.drop(String(k)); isleSend(); });
   ipcMain.handle('notif:clear', () => notifClear());
   ipcMain.handle('claude:get', () => claudeSt);
@@ -1728,7 +1774,7 @@ app.whenReady().then(async () => {
 app.on('window-all-closed', e => e.preventDefault());
 let restored = false;
 function restoreWindows(ending) {
-  if (restored) return; restored = true;
+  if (restored) return; restored = true; battClose();
   // pasek i ikony oddajemy zanim zrobimy cokolwiek innego: gdyby zamykanie okien utknelo, uzytkownik ma juz swoj pulpit
   const q0 = Date.now(); if (boot) { try { fs.writeFileSync(path.join(DATA, 'quit.flag'), String(q0)); } catch {} if (!ending) boot.release(); }
   gate.abort('koniec'); for (const w of BrowserWindow.getAllWindows()) try { w.hide(); } catch {}

@@ -116,16 +116,17 @@
 <div class="row"><div>Długość animacji<small><b id="v_tu"></b></small></div><input type="range" id="a_tu" min="80" max="700" step="10"></div>
 
 <h2 id="s-notify">Powiadomienia</h2>
-<div class="row"><div>Wyspa u góry ekranu<small>Mała pigułka, która rozwija się, gdy coś przyjdzie. Nie pokazuje się nad grami i pełnym ekranem. Wyłączona = żadnych powiadomień od SynDeska.</small></div><label class="sw"><input type="checkbox" id="n_on"><i></i></label></div>
-<div id="nBox">
-<div class="row"><div>Ostrzeżenia o baterii<small>Raz na każdy próg, znikają po podłączeniu ładowarki</small></div><label class="sw"><input type="checkbox" id="n_battery"><i></i></label></div>
+<div class="row"><div>Ostrzeżenia o baterii<small>Raz na każdy próg, widoczne nad programami do kliknięcia OK albo podłączenia ładowarki</small></div><label class="sw"><input type="checkbox" id="n_battery"><i></i></label></div>
 <div class="row"><div>Progi baterii w procentach<small id="nLvErr">Po przecinku, najwyżej 6 progów</small></div><input type="text" id="n_levels" placeholder="15, 5" maxlength="30" style="width:150px"></div>
+<div class="row"><div>Sprawdź, jak wygląda ostrzeżenie o baterii</div><div style="display:flex;gap:8px"><button class="g" id="nT2">Bateria 15%</button><button class="g" id="nT3">Bateria 5%</button></div></div>
+<div class="row"><div>Wyspa u góry ekranu<small>Mała pigułka, która rozwija się, gdy coś przyjdzie. Nie pokazuje się nad grami i pełnym ekranem. Ostrzeżenia o baterii działają także po wyłączeniu wyspy.</small></div><label class="sw"><input type="checkbox" id="n_on"><i></i></label></div>
+<div id="nBox">
 <div class="row"><div>Powiadomienia z innych programów<small id="nAcc">Czytane z tego komputera i nigdzie nie wysyłane</small></div><label class="sw"><input type="checkbox" id="n_windows"><i></i></label></div>
 <div class="row"><div>Ukryj treść wiadomości<small>Widać tylko nazwę programu, bez tytułu i tekstu</small></div><label class="sw"><input type="checkbox" id="n_hideText"><i></i></label></div>
 <div class="row"><div>Jak długo widać kartę<small><b id="v_secs"></b></small></div><input type="range" id="n_secs" min="3" max="20" step="1"></div>
 <div class="row"><div>Nowe programy<small>Co robić z programem, którego nie ma jeszcze na liście poniżej</small></div><div class="seg" id="nNew"><button data-v="1">Pokazuj</button><button data-v="0">Wyciszaj</button></div></div>
 <div class="row" style="align-items:flex-start"><div>Które programy pokazywać<small>Podświetlone wyskakują na wyspie. Wyciszone zostają tylko na liście w górnym pasku.</small></div><div class="chips" id="nApps"></div></div>
-<div class="row"><div>Sprawdź, jak to wygląda</div><div style="display:flex;gap:8px"><button class="g" id="nT2">Bateria 15%</button><button class="b" id="nT1">Powiadomienie</button></div></div>
+<div class="row"><div>Sprawdź, jak to wygląda</div><div style="display:flex;gap:8px"><button class="b" id="nT1">Powiadomienie</button></div></div>
 </div>
 
 <h2>Pasek programów na pulpicie</h2>
@@ -292,7 +293,7 @@ function buildNav() { const h = [...document.querySelectorAll('h2')]; $('nav').i
   $('n_levels').onkeydown = e => { if (e.key === 'Enter') e.target.blur(); };
   $('n_secs').oninput = e => { $('v_secs').textContent = e.target.value + ' s'; later('nsec', () => api.setCfg({ notify: { secs: +e.target.value } })); };
   $('nNew').querySelectorAll('button').forEach(b => b.onclick = () => api.setCfg({ notify: { newApps: b.dataset.v === '1' } }));
-  $('nT1').onclick = () => api.notifyTest('self'); $('nT2').onclick = () => api.notifyTest('batt');
+  $('nT1').onclick = () => api.notifyTest('self'); $('nT2').onclick = () => api.notifyTest('batt'); $('nT3').onclick = () => api.notifyTest('batt5');
   // drugi raz po chwili: miniatury presetow i tapety dorysowuja sie wyzej i spychaja sekcje w dol
   api.onPanel(s => { const el = s.startsWith('goto:') && $('s-' + s.slice(5)); if (!el) return; el.scrollIntoView(); const y = scrollY; setTimeout(() => { if (Math.abs(scrollY - y) < 5) el.scrollIntoView(); }, 700); }); setInterval(() => { if (!document.hidden && cfg.notify.on) renderNotify(true); }, 15000);
   $('enabled').onchange = e => api.setCfg({ enabled: e.target.checked });

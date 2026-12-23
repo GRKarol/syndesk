@@ -92,6 +92,11 @@ class Fresh {
 }
 
 /* ---------- bateria: raz na prog w jednym rozladowaniu ---------- */
+// SYNDESK_BATTERY na proby: "15", "5,charging", "40,mins=90", "none"
+function parseSim(v) {
+  const s = String(v ?? '').trim().toLowerCase(); if (s === 'none') return { has: false, charging: true, pct: -1, mins: 0 };
+  const m = /^(\d{1,3})(,charging)?(?:,mins=(\d+))?$/.exec(s); return m && +m[1] <= 100 ? { has: true, charging: !!m[2], pct: +m[1], mins: +(m[3] || 0) } : null;
+}
 class Battery {
   constructor(fired) { this.fired = new Set(levels(fired || [])); this.alert = false; }
   // zwraca { alert: prog } | { clear: true } | null
@@ -156,4 +161,4 @@ class Island {
 // ukrywanie tresci dzieje sie przed wyslaniem do okna, wiec okno nigdy jej nie dostaje
 const redact = it => it && it.kind === 'toast' ? { ...it, title: '', body: '', hid: true } : it;
 
-module.exports = { DEFAULT, levels, merge, appKey, allowed, appName, parseToast, keyOf, cleanHidden, isHidden, ToastDb, toItems, Fresh, Battery, Island, redact, PILL_MS };
+module.exports = { DEFAULT, levels, merge, appKey, allowed, appName, parseToast, keyOf, cleanHidden, isHidden, ToastDb, toItems, Fresh, parseSim, Battery, Island, redact, PILL_MS };

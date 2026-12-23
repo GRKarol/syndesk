@@ -1,6 +1,6 @@
 {
   "name": "syndesk",
-  "version": "1.6.1",
+  "version": "1.6.2",
   "description": "SynDesk: pulpit ze szklanymi panelami, widzetami i kolorami z tapety. Windows 11, Linux, macOS",
   "main": "main.js",
   "scripts": {

@@ -1,0 +1,33 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+*{margin:0;padding:0;box-sizing:border-box}html,body{width:1920px;height:1080px;overflow:hidden;background:#000}
+.L{position:absolute;inset:0;background-size:cover;background-position:center}
+#w{}
+/* ekran blokady = sama tapeta, bez tafli szkla (zegar i logowanie rysuje system, wiec tafle wygladaly jak dziwne zamazania) */
+.pane,.glow,.vig{display:none!important}
+/* szklo: rozmyty i podbity kolorystycznie wycinek tej samej tapety + soczewka na krawedziach */
+.pane{position:absolute;overflow:hidden;border-radius:56px;box-shadow:0 40px 120px rgba(0,0,0,.45),inset 0 0 0 1px rgba(255,255,255,.2),inset 0 2px 0 rgba(255,255,255,.5),inset 0 -1px 0 rgba(255,255,255,.12)}
+.pane .bg{position:absolute;background-size:cover;background-position:center;filter:blur(var(--bl)) saturate(1.7) brightness(1.06)}
+.pane .lens{position:absolute;background-size:cover;background-position:center;filter:blur(calc(var(--bl)*.4)) saturate(2.1) brightness(1.25);transform:scale(calc(1 + .12*var(--ln)));opacity:var(--ln);
+  -webkit-mask:linear-gradient(#000,transparent 34px),linear-gradient(0deg,#000,transparent 34px),linear-gradient(90deg,#000,transparent 34px),linear-gradient(270deg,#000,transparent 34px)}
+.pane .tint{position:absolute;inset:0;background:linear-gradient(160deg,rgba(255,255,255,.2),rgba(255,255,255,.04) 45%,color-mix(in srgb,var(--c1) 22%,transparent)),rgba(10,12,20,var(--al))}
+.pane .sheen{position:absolute;inset:0;background:radial-gradient(120% 60% at 12% -20%,rgba(255,255,255,.4),transparent 55%),radial-gradient(60% 50% at 100% 115%,color-mix(in srgb,var(--c2) 45%,transparent),transparent 70%)}
+#clock{left:610px;top:70px;width:700px;height:330px}
+#dock{left:120px;right:120px;bottom:70px;height:150px;border-radius:44px}
+.glow{position:absolute;inset:0;background:radial-gradient(60% 45% at 85% 110%,color-mix(in srgb,var(--c1) 40%,transparent),transparent 70%),radial-gradient(50% 40% at 10% 110%,color-mix(in srgb,var(--c2) 30%,transparent),transparent 70%)}
+.vig{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 42%,transparent 45%,rgba(4,4,10,.6) 100%)}
+</style></head><body>
+<div class="L" id="w"></div><div class="glow"></div><div class="vig"></div>
+<div class="pane" id="clock"><div class="bg"></div><div class="lens"></div><div class="tint"></div><div class="sheen"></div></div>
+<div class="pane" id="dock"><div class="bg"></div><div class="lens"></div><div class="tint"></div><div class="sheen"></div></div>
+<script>
+const Q=new URLSearchParams(location.search),u=Q.get('u'),R=document.documentElement.style;
+R.setProperty('--bl',Math.max(8,(+Q.get('b')||10)*3)+'px');R.setProperty('--al',Math.min(.6,(+Q.get('a')||40)/100*.55).toFixed(2));R.setProperty('--ln',Math.min(1.3,(+Q.get('l')||100)/100).toFixed(2));
+R.setProperty('--c1',Q.get('acc')||'#8ab4ff');R.setProperty('--c2',Q.get('acc')||'#a78bfa');
+document.getElementById('w').style.backgroundImage=`url("${u}")`;
+// kazda tafla pokazuje dokladnie ten fragment tapety, ktory lezy pod nia
+document.querySelectorAll('.pane').forEach(p=>{const r=p.getBoundingClientRect();p.querySelectorAll('.bg,.lens').forEach(e=>{e.style.backgroundImage=`url("${u}")`;e.style.left=-r.left+'px';e.style.top=-r.top+'px';e.style.width='1920px';e.style.height='1080px';e.style.transformOrigin=`${r.left+r.width/2}px ${r.top+r.height/2}px`})});
+if(!Q.get('acc')){const im=new Image();im.onload=()=>{const c=document.createElement('canvas');c.width=64;c.height=36;const x=c.getContext('2d');x.drawImage(im,0,0,64,36);const d=x.getImageData(0,0,64,36).data,B=Array.from({length:12},()=>[0,0,0,0]);
+for(let i=0;i<d.length;i+=4){const r=d[i],g=d[i+1],b=d[i+2],mx=Math.max(r,g,b),mn=Math.min(r,g,b),df=mx-mn;if(mx<50||df<18)continue;let h=mx===r?((g-b)/df)%6:mx===g?(b-r)/df+2:(r-g)/df+4;h=((h*60)+360)%360;const w=Math.pow(df/mx,1.4)*(.25+mx/255),k=Math.floor(h/30)%12;B[k][0]+=w;B[k][1]+=r*w;B[k][2]+=g*w;B[k][3]+=b*w}
+const o=B.map((v,k)=>[v,k]).sort((a,b)=>b[0][0]-a[0][0]);const col=v=>{if(v[0]<1)return null;const f=255/Math.max(v[1]/v[0],v[2]/v[0],v[3]/v[0]);return`rgb(${Math.round(v[1]/v[0]*f)},${Math.round(v[2]/v[0]*f)},${Math.round(v[3]/v[0]*f)})`};
+const c1=col(o[0][0]);if(c1)R.setProperty('--c1',c1);const near=o.slice(1).find(q=>{const dd=Math.abs(q[1]-o[0][1]);return q[0][0]>0&&Math.min(dd,12-dd)>=1&&Math.min(dd,12-dd)<=3});const c2=near&&col(near[0]);R.setProperty('--c2',c2||c1||'#a78bfa')};im.src=u}
+</script></body></html>

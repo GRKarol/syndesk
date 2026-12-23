@@ -1,0 +1,170 @@
+<!doctype html><html lang="pl"><head><meta charset="utf-8"><link rel="stylesheet" href="glass.css">
+<style>
+#card{position:absolute;left:14px;top:14px;bottom:14px;width:432px;display:flex;flex-direction:column;padding:18px 16px 14px;transform:translateX(-112%);opacity:0;transform-origin:0 50%;
+  transition:transform var(--dur,260ms) var(--ez,var(--ease)),opacity calc(var(--dur,260ms)*.7) ease,filter var(--dur,260ms) ease!important;will-change:transform,opacity}
+body:not(.open) #card{transition-duration:calc(var(--dur,260ms)*.65),calc(var(--dur,260ms)*.5),calc(var(--dur,260ms)*.5)!important;transition-timing-function:cubic-bezier(.4,0,1,1),ease,ease!important}
+body[data-an=spring]{--ez:cubic-bezier(.3,1.45,.55,1)}
+body[data-an=fade] #card{transform:translateX(-14px)}
+body[data-an=scale] #card{transform:translateX(-24px) scale(.92)}
+body[data-an=blur] #card{transform:translateX(-36px);filter:blur(16px)}
+body.open #card{transform:none!important;opacity:1;filter:none}
+.hd{display:flex;align-items:flex-end;gap:10px;padding:0 6px 14px}
+.ckb{display:inline-block;background:#f4f4f4;color:#0a0a0a;transform:skewX(-14deg);padding:6px 24px;box-shadow:0 8px 24px rgba(0,0,0,.3)}
+.ckb span{display:inline-block;transform:skewX(14deg);font:700 30px "Bahnschrift","Segoe UI",sans-serif;letter-spacing:.02em}
+#date{font-size:10.5px;letter-spacing:.32em;text-transform:uppercase;opacity:.65;margin-top:10px;padding-left:8px}
+.hd .sp{flex:1}
+.sbox{display:flex;align-items:center;gap:10px;padding:0 16px;height:46px;border-radius:23px;background:rgba(255,255,255,.14);box-shadow:inset 0 1px 0 rgba(255,255,255,.25),inset 0 0 0 1px rgba(255,255,255,.1);transition:background .15s,box-shadow .15s}
+.sbox:focus-within{background:rgba(255,255,255,.22);box-shadow:inset 0 1px 0 rgba(255,255,255,.35),inset 0 0 0 1px rgba(255,255,255,.35)}
+#q{flex:1;background:none;border:0;outline:0;color:#fff;font:inherit;font-size:15px}
+#q::placeholder{color:rgba(255,255,255,.5)}
+#idx{font-size:10px;opacity:.4;white-space:nowrap}
+.np{margin-top:12px;display:none}.np.on{display:block}
+#body{flex:1;overflow-y:auto;margin:6px -6px 0;padding:0 6px}
+#body::-webkit-scrollbar{width:4px}#body::-webkit-scrollbar-thumb{background:rgba(255,255,255,.2);border-radius:3px}
+.wrow .x{opacity:0;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;flex:none;transition:opacity .12s,background .12s}
+.wrow:hover .x{opacity:.8}.wrow .x:hover{background:rgba(255,80,80,.55);opacity:1}.wrow .x .i{width:13px;height:13px}
+.places{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.pl{display:flex;align-items:center;gap:9px;padding:9px 12px;border-radius:15px;cursor:pointer;font-size:13px;background:rgba(255,255,255,.07);transition:background .12s,transform .18s var(--spring)}
+.pl:hover{background:rgba(255,255,255,.15);transform:translateY(-1px)}.pl .i{width:17px;height:17px;opacity:.85}
+.ft{display:flex;align-items:center;gap:8px;padding-top:12px;margin-top:4px;border-top:1px solid rgba(255,255,255,.1)}
+.ft .sp{flex:1}.ft .hint{font-size:10px;opacity:.4}
+#off{display:none;margin-top:10px;flex:none}#off.on{display:block}.fi{display:flex;gap:10px;align-items:center}.fi input{flex:1;min-width:0}.fi .ic{cursor:pointer;width:40px;height:40px}.fi .ic:hover,.edit .scr>.ic:hover{outline:2px solid var(--acc);outline-offset:2px}
+.mk{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.mkc{padding:9px 12px;border-radius:15px;background:rgba(255,255,255,.07)}
+.mkc .n{font-size:11px;opacity:.6;display:flex;justify-content:space-between}.mkc .v{font-weight:600;font-size:14px;margin-top:2px}
+.mkc svg{width:100%;height:26px;margin-top:3px;display:block}.up{color:#7dffa8}.dn{color:#ff8a8a}
+.h3r{display:flex;align-items:center;justify-content:space-between}.h3r .pill{padding:4px 10px;font-size:11px;letter-spacing:0;text-transform:none;opacity:1}
+.scr .ab{display:none;gap:4px}.edit .scr .ab{display:flex}.ab .btn{width:26px;height:26px}.ab .btn .i{width:12px;height:12px}
+.ph{padding:12px;border-radius:18px;background:rgba(255,255,255,.07)}.phb{display:flex;align-items:center;gap:12px;cursor:pointer;transition:background .12s}.phb:hover{background:rgba(255,255,255,.14)}.phb .dot.work{background:#6dffa8;box-shadow:0 0 10px #6dffa8}
+.ph .st{display:flex;align-items:center;gap:8px;font-size:12px;opacity:.8;margin:0 2px 10px}.ph .st .dot{width:8px;height:8px}.ph .st .dot.work{background:var(--acc);box-shadow:0 0 10px var(--acc)}
+.ph .tiles{grid-template-columns:repeat(4,minmax(0,1fr))}.ph .tile .ic{width:44px;height:44px;border-radius:50%;background:linear-gradient(145deg,rgba(255,255,255,.24),rgba(255,255,255,.08));color:#fff;box-shadow:inset 0 1px 0 rgba(255,255,255,.4)}
+.sms{margin-top:8px;display:flex;flex-direction:column;gap:6px}.sms .m{padding:9px 12px;border-radius:14px;background:rgba(255,255,255,.07);font-size:12px;white-space:normal;line-height:1.4}.sms .m b{display:block;font-size:11px;opacity:.6;margin-bottom:2px;font-weight:600}
+.form{padding:12px;border-radius:18px;background:rgba(255,255,255,.1);margin:6px 0;display:flex;flex-direction:column;gap:8px}
+.form input,.form textarea{background:rgba(255,255,255,.12);border:0;outline:0;border-radius:12px;color:#fff;font:inherit;font-size:13px;padding:9px 12px;resize:none}
+.form textarea{height:92px;font-family:"Cascadia Mono",Consolas,monospace;font-size:12px}
+.form .hint{font-size:10.5px;opacity:.5;line-height:1.5}
+</style></head><body>
+<div id="card" class="glass slide">
+  <div class="hd"><div><div class="ckb"><span id="clock">--:--</span></div><div id="date"></div></div><div class="sp"></div>
+    <div class="btn sm" id="set" title="Ustawienia SynDesk"></div></div>
+  <div class="sbox"><span id="si"></span><input id="q" placeholder="Programy, pliki, okna, komendy, działania…" autocomplete="off" spellcheck="false"><span id="idx"></span></div>
+  <div class="np glass sm" id="np"><div>
+    <div class="top"><div class="cover"></div><div style="min-width:0;flex:1"><div class="t">–</div><div class="a"></div></div></div>
+    <div class="seek"><i></i></div><div class="times"><span class="tp">0:00</span><span class="td">0:00</span></div>
+    <div class="ctl"><div class="btn" data-m="prev"></div><div class="btn lg on" data-m="playpause"></div><div class="btn" data-m="next"></div></div></div></div>
+  <div id="body" class="scroll"></div>
+  <div id="off" class="glass sm"></div>
+  <div class="ft">
+    <div class="btn sm" id="blk" title="Zablokuj"></div><div class="btn sm" id="slp" title="Uśpij"></div>
+    <div class="btn sm" id="tgl" title="Wyłącz komputer"></div>
+    <div class="sp"></div><span class="hint">Esc zamyka · ↑↓ Enter</span><div class="btn sm" id="x" title="Zamknij panel"></div>
+  </div>
+</div>
+<script src="palette.js"></script><script src="icons.js"></script><script src="common.js"></script><script src="i18n.js"></script>
+<script>
+const PL_DAYS=['niedziela','poniedziałek','wtorek','środa','czwartek','piątek','sobota'],MONTHS=['stycznia','lutego','marca','kwietnia','maja','czerwca','lipca','sierpnia','września','października','listopada','grudnia'];
+let results=[],sel=0,seq=0,timer,armed=null,home=null,prepAt=0;
+function applyAnim(c){if(!c||!c.anim)return;const a=c.anim.panel;document.body.dataset.an=a.type;document.body.style.setProperty('--dur',a.dur+'ms')}
+api.getCfg().then(c=>{cfgNow=c;applyAnim(c)});api.onCfg(c=>{cfgNow=c;applyAnim(c)});
+$('si').innerHTML=svg('search');$('set').innerHTML=svg('gear');$('blk').innerHTML=svg('lock');$('slp').innerHTML=svg('moon');$('tgl').innerHTML=svg('power');$('x').innerHTML=svg('x');
+document.querySelector('[data-m=prev]').innerHTML=svg('prev','f');document.querySelector('[data-m=next]').innerHTML=svg('next','f');document.querySelector('[data-m=playpause]').innerHTML=svg('play');
+function tick(){const d=new Date();$('clock').textContent=hhmm(d);$('date').textContent=dateLong(d);}
+function renderResults(){
+  const b=$('body');if(!results.length){b.innerHTML='<div style="opacity:.5;padding:30px 8px;text-align:center">Nic nie znaleziono</div>';return;}
+  b.innerHTML=results.map((r,i)=>`<div class="row${i===sel?' sel':''}" data-i="${i}">${icHtml(r)}<div class="txt"><div class="nm">${esc(r.name)}</div><div class="sub">${esc(r.sub||'')}</div></div><span class="chip">${esc({app:'program',file:'plik',dir:'folder',win:'okno',cmd:'komenda',calc:'wynik',web:'sieć'}[r.type]||'')}</span></div>`).join('');
+  fillIcons(b,results);
+  b.querySelectorAll('.row').forEach(r=>{r.onclick=()=>{sel=+r.dataset.i;activate('open')};r.onmouseenter=()=>{sel=+r.dataset.i;b.querySelectorAll('.row').forEach(x=>x.classList.toggle('sel',+x.dataset.i===sel))}});
+}
+let mkT=0,homeKey='',mk=[],cfgNow=null,scEdit=false,formOpen=null;
+const spark=pts=>{const mn=Math.min(...pts),mx=Math.max(...pts),r=mx-mn||1;return pts.map((v,i)=>`${(i/(pts.length-1)*100).toFixed(1)},${(26-(v-mn)/r*22-2).toFixed(1)}`).join(' ')};
+const fmtN=(v,cur)=>cur+(v>=1000?Math.round(v).toLocaleString('pl-PL'):v.toFixed(v<10?3:2).replace('.',','));
+function scHtml(){
+  const sc=(cfgNow&&cfgNow.shortcuts)||[];
+  let h=`<div class="h3r"><h3>Skróty</h3><div style="display:flex;gap:6px"><span class="pill" id="scEd">${scEdit?'gotowe':'edytuj'}</span><span class="pill" id="scAdd">+ dodaj</span></div></div>`;
+  if(formOpen)h+=`<div class="form" id="scForm"><div class="fi"><div id="fI" title="Zmień ikonę">${SynIcons.html({...formOpen,name:formOpen.name||'?'})}</div><input id="fN" placeholder="Nazwa (np. Poranny run)" value="${esc(formOpen.name||'')}"></div><textarea id="fS" placeholder="url https://example.com\nopen D:\\Projekty\nwait 2\napp Discord">${esc(formOpen.steps||'')}</textarea><div class="hint">Jedna linia = jeden krok: url, open (plik/folder), app (program), cmd (polecenie w tle), wait (sekundy). Link wklejony bez słowa też zadziała.</div><div style="display:flex;gap:8px;justify-content:flex-end"><span class="pill" id="fC">anuluj</span><span class="pill" id="fOk" style="background:#fff;color:#14161f">zapisz</span></div></div>`;
+  if(!sc.length&&!formOpen)h+='<div style="opacity:.5;font-size:12px;padding:4px 8px 8px">Brak skrótów. Dodaj stronę, folder albo całą sekwencję jednym kliknięciem.</div>';
+  h+=`<div class="${scEdit?'edit':''}">`+sc.map((s,i)=>`<div class="row scr" data-sc="${i}">${SynIcons.html(s)}<div class="txt"><div class="nm">${esc(s.name)}</div><div class="sub">${esc((s.steps||'').split('\n')[0])}</div></div><div class="ab"><div class="btn sm" data-ic="${i}" title="Zmień ikonę">${svg('theme')}</div><div class="btn sm" data-up="${i}">${svg('prev').replace('<path d="M6 5v14M19 5l-9 7 9 7z"/>','<path d="M12 19V5M5 12l7-7 7 7"/>')}</div><div class="btn sm" data-dn="${i}">${svg('next').replace('<path d="M18 5v14M5 5l9 7-9 7z"/>','<path d="M12 5v14M5 12l7 7 7-7"/>')}</div><div class="btn sm" data-ed="${i}">${svg('gear')}</div><div class="btn sm" data-rm="${i}">${svg('x')}</div></div></div>`).join('')+'</div>';
+  return h;
+}
+const PHI={sms:'<path d="M4 5h16v11H9l-5 4z"/>',screen:'<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/>',send:'<path d="M12 16V5M7 10l5-5 5 5M5 20h14"/>',photos:'<rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="9" cy="10" r="1.7"/><path d="M4 18l5-5 4 4 3-3 4 4"/>',calls:'<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/>',new:'<path d="M12 5v14M5 12h14"/>'};
+const phIc=k=>`<svg class="i" viewBox="0 0 24 24">${PHI[k]}</svg>`;
+function phHtml(){return !api.plat.caps.phone?'':`<h3>Telefon</h3><div class="ph phb" data-ph="link"><div class="ic sym">${phIc('screen')}</div><div class="txt"><div class="nm" id="phNm">Łącze z telefonem</div><div class="sub" id="phSt">Sprawdzam…</div></div><div class="dot" id="phDot"></div></div>`}
+let phT=0,phInfo=null;
+async function phRefresh(){if(!api.plat.caps.phone)return;phT=Date.now();phInfo=await api.phoneStatus();paintPh()}
+function paintPh(){const st=$('phSt');if(!st||!phInfo)return;const on=phInfo.open&&/Połączono|Connected/i.test(phInfo.state||'');$('phDot').className='dot'+(on?' work':'');
+  if(phInfo.name)$('phNm').textContent=phInfo.name;st.textContent=phInfo.open?`${phInfo.state||''}${phInfo.unread?` · ${phInfo.unread} nieprzeczytane`:''}`:phInfo.run?'Łącze z telefonem działa w tle':'Kliknij, żeby połączyć'}
+async function phAct(k){const out=$('phOut');
+  if(k==='send'){out.innerHTML='<div class="m">Wybierz plik. Otworzę okno Udostępnij, wybierz w nim Łącze z telefonem.</div>';const r=await api.phoneSend();out.innerHTML='';return}
+  api.phoneOpen(k==='link'?'':k)}
+function mkHtml(){if(!mk.length)return '';return '<h3>Rynki</h3><div class="mk">'+mk.map(m=>`<div class="mkc"><div class="n"><span>${esc(m.n)}</span><span class="${m.chg>=0?'up':'dn'}">${m.chg>=0?'+':''}${m.chg.toFixed(2).replace('.',',')}%</span></div><div class="v">${fmtN(m.last,m.cur)}</div><svg viewBox="0 0 100 26" preserveAspectRatio="none"><polyline points="${spark(m.pts)}" fill="none" stroke="${m.rng>=0?'#7dffa8':'#ff8a8a'}" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg></div>`).join('')+'</div>'}
+async function saveSc(list){await api.setCfg({shortcuts:list});cfgNow=await api.getCfg();homeKey='';renderHome()}
+async function renderHome(){
+  home=await api.home();if(!cfgNow)cfgNow=await api.getCfg();if($('q').value.trim())return;
+  const wins=(home.wins||[]).slice(0,7),apps=(home.apps||[]).slice(0,12),places=home.places||[];
+  const key=JSON.stringify([cfgNow.iconOver,wins.map(w=>w.key+w.name),apps.map(a=>a.key),places.length,cfgNow.shortcuts,scEdit,formOpen,mk.length]);if(key===homeKey&&$('body').children.length&&!formOpen)return;
+  if(formOpen&&$('scForm')){return}
+  homeKey=key;const b=$('body');let h='',n=0;
+  if(wins.length)h+='<h3>Otwarte okna</h3>'+wins.map((w,i)=>`<div class="row wrow rise" style="--i:${n++}" data-w="${i}">${icHtml(w)}<div class="txt"><div class="nm">${esc(w.name)}</div><div class="sub">${esc(w.sub)}</div></div><div class="x" data-cl="${i}" title="Zamknij okno">${svg('x')}</div></div>`).join('');
+  if(apps.length)h+='<h3>Ostatnio używane</h3><div class="tiles">'+apps.map((a,i)=>`<div class="tile rise" style="--i:${n++}" data-a="${i}">${icHtml(a)}<span>${esc(a.name)}</span></div>`).join('')+'</div>';
+  h+=phHtml();h+=scHtml();
+  if(places.length)h+='<h3>Szybki dostęp</h3><div class="places">'+places.map((p,i)=>`<div class="pl rise" style="--i:${n++}" data-p="${i}">${svg(p.ic||'folder')}${esc(p.name)}</div>`).join('')+'</div>';
+  h+=mkHtml();
+  b.innerHTML=h;fillIcons(b,apps.concat(wins));
+  b.querySelectorAll('[data-w]').forEach(e=>e.onclick=ev=>{if(ev.target.closest('.x'))return;api.actWin(wins[+e.dataset.w].h)});
+  b.querySelectorAll('[data-cl]').forEach(e=>e.onclick=()=>{const w=wins[+e.dataset.cl];api.closeWin(w.h);e.closest('.row').style.display='none';homeKey=''});
+  b.querySelectorAll('[data-a]').forEach(e=>e.onclick=()=>api.openItem(apps[+e.dataset.a],'open',''));
+  b.querySelectorAll('[data-ph]').forEach(e=>e.onclick=()=>phAct(e.dataset.ph));if(phInfo)paintPh();
+  b.querySelectorAll('[data-p]').forEach(e=>e.onclick=()=>api.openPath(places[+e.dataset.p].path));
+  const sc=cfgNow.shortcuts||[];
+  b.querySelectorAll('.scr').forEach(e=>e.onclick=ev=>{if(ev.target.closest('.ab'))return;if(scEdit){if(ev.target.closest('.ic'))editIcon(+e.dataset.sc);return}api.scRun(sc[+e.dataset.sc].id)});
+  const mv=(i,d)=>{const l=[...sc];const j=i+d;if(j<0||j>=l.length)return;[l[i],l[j]]=[l[j],l[i]];saveSc(l)};
+  b.querySelectorAll('[data-up]').forEach(e=>e.onclick=()=>mv(+e.dataset.up,-1));b.querySelectorAll('[data-dn]').forEach(e=>e.onclick=()=>mv(+e.dataset.dn,1));
+  b.querySelectorAll('[data-rm]').forEach(e=>e.onclick=()=>saveSc(sc.filter((_,i)=>i!==+e.dataset.rm)));
+  b.querySelectorAll('[data-ed]').forEach(e=>e.onclick=()=>{formOpen={...sc[+e.dataset.ed],idx:+e.dataset.ed};homeKey='';renderHome()});
+  b.querySelectorAll('[data-ic]').forEach(e=>e.onclick=()=>editIcon(+e.dataset.ic));
+  b.querySelectorAll('.scr').forEach(e=>e.oncontextmenu=ev=>{ev.preventDefault();editIcon(+e.dataset.sc)});
+  b.querySelectorAll('[data-a],[data-w]').forEach(e=>e.oncontextmenu=ev=>{ev.preventDefault();overIcon(e.dataset.a!=null?apps[+e.dataset.a]:wins[+e.dataset.w])});
+  if($('fI'))$('fI').onclick=()=>{formOpen.name=$('fN').value;formOpen.steps=$('fS').value;SynIcons.open({from:'panel',item:{...formOpen,name:formOpen.name||'?'},pick:v=>{formOpen.icon=v||undefined;if($('fI'))$('fI').innerHTML=SynIcons.html({...formOpen,name:$('fN').value||'?'})}})};
+  if($('scEd'))$('scEd').onclick=()=>{scEdit=!scEdit;homeKey='';renderHome()};
+  if($('scAdd'))$('scAdd').onclick=()=>{formOpen={name:'',steps:''};homeKey='';renderHome();setTimeout(()=>$('fN')&&$('fN').focus(),30)};
+  if($('fC'))$('fC').onclick=()=>{formOpen=null;homeKey='';renderHome()};
+  if($('fOk'))$('fOk').onclick=()=>{const name=$('fN').value.trim(),steps=$('fS').value.trim();if(!name||!steps)return;const l=[...sc];if(formOpen.idx!=null)l[formOpen.idx]={...l[formOpen.idx],name,steps,icon:formOpen.icon};else l.push({id:Date.now().toString(36),name,steps,icon:formOpen.icon});formOpen=null;saveSc(l)};
+}
+// zmiana ikony skrotu od razu zapisuje; biore swieza liste, zeby nie nadpisac zmian z innego okna
+function editIcon(i){const s=(cfgNow.shortcuts||[])[i];if(!s)return;SynIcons.open({from:'panel',item:s,pick:async v=>{const l=((await api.getCfg()).shortcuts||[]).map(x=>x.id===s.id?{...x,icon:v||undefined}:x);saveSc(l)}})}
+function overIcon(it){if(!it)return;const k=SynIcons.keyOf(it);SynIcons.open({from:'panel',item:{name:it.type==='win'?it.sub||it.name:it.name,steps:it.type==='app'?'app '+it.name:'',icon:(cfgNow.iconOver||{})[k]},pick:async v=>{const o={...((await api.getCfg()).iconOver||{})};if(v)o[k]=v;else delete o[k];await api.setCfg({iconOver:o});cfgNow=await api.getCfg();homeKey='';renderHome()}})}
+async function loadMk(){try{mk=await api.markets()||[]}catch{};homeKey='';if(document.body.classList.contains('open')&&!$('q').value.trim())renderHome()}
+async function doSearch(){const q=$('q').value,my=++seq;armed=null;if(!q.trim()){results=[];homeKey='';renderHome();return}const r=await api.search(q);if(my!==seq)return;results=r;sel=0;renderResults()}
+function activate(mode){const it=results[sel];if(!it)return;
+  if(it.confirm&&armed!==it.key){armed=it.key;const row=$('body').querySelectorAll('.row')[sel];if(row)row.querySelector('.nm').textContent=it.name+' · Enter jeszcze raz';return}
+  api.openItem(it,mode,$('q').value)}
+function move(d){if(!results.length)return;sel=(sel+d+results.length)%results.length;const rows=$('body').querySelectorAll('.row');rows.forEach(r=>r.classList.toggle('sel',+r.dataset.i===sel));rows[sel]&&rows[sel].scrollIntoView({block:'nearest'})}
+$('q').addEventListener('input',()=>{clearTimeout(timer);timer=setTimeout(doSearch,45)});
+$('q').addEventListener('keydown',e=>{
+  if(e.key==='ArrowDown'){e.preventDefault();move(1)}else if(e.key==='ArrowUp'){e.preventDefault();move(-1)}
+  else if(e.key==='Enter'){e.preventDefault();activate(e.ctrlKey?'reveal':e.shiftKey?'copy':'open')}
+  else if(e.key==='Escape'){e.preventDefault();if($('q').value){$('q').value='';doSearch()}else api.closePanel()}});
+$('blk').onclick=()=>api.openItem({type:'cmd',id:'lock',key:'cmd:lock'},'open','');
+$('slp').onclick=()=>api.openItem({type:'cmd',id:'sleep',key:'cmd:sleep'},'open','');
+function offBox(v){const o=$('off');o.classList.toggle('on',v);if(v){o.innerHTML=offHtml();bindOff(o,()=>offBox(false));setTimeout(layoutGlassForce,20)}}
+$('tgl').onclick=()=>offBox(!$('off').classList.contains('on'));
+$('set').onclick=()=>api.openSettings();$('x').onclick=()=>api.closePanel();
+api.onPanel(s=>{
+  if(s==='add'){formOpen={name:'',steps:''};homeKey='';renderHome();setTimeout(()=>{$('fN')&&$('fN').focus();$('scForm')&&$('scForm').scrollIntoView({block:'center'})},60)}
+  else if(s==='leave'){if(!$('q').value.trim()&&!formOpen&&!SynIcons.isOpen())api.closePanel()}
+  else if(s==='prep'){prepAt=Date.now();if(!$('q').value.trim())renderHome()}
+  else if(s.startsWith('glass:'))glassFromMsg(s)
+  else if(s==='open'){offBox(false);SynIcons.close();const was=results.length||$('q').value;$('q').value='';results=[];tick();if(was||formOpen)homeKey='';formOpen=null;
+    requestAnimationFrame(()=>requestAnimationFrame(()=>{document.body.classList.add('open');$('q').focus()}));
+    const late=()=>{renderHome();layoutGlass();if(!mk.length||Date.now()-mkT>600000){mkT=Date.now();loadMk()}if(Date.now()-phT>20000)phRefresh()};
+    if(was||Date.now()-prepAt>1500)setTimeout(late,(cfgNow&&cfgNow.anim?cfgNow.anim.panel.dur:260)+40);else setTimeout(late,400)}
+  else if(s==='close'){document.body.classList.remove('open');$('q').blur()}
+  else if(s==='wins'&&!$('q').value.trim()&&document.body.classList.contains('open'))renderHome()});
+api.onIdx(s=>{$('idx').textContent=s.done?`${s.n.toLocaleString('pl-PL')} plików`:`indeksuję… ${s.n.toLocaleString('pl-PL')}`});
+api.idxStatus().then(s=>{$('idx').textContent=s.done?`${s.n.toLocaleString('pl-PL')} plików`:s.n?`indeksuję… ${s.n}`:''});
+bindMedia(()=>paintMedia($('np')));
+setInterval(()=>{if(document.body.classList.contains('open')&&media.ok&&media.playing)paintMedia($('np'))},1000);
+// zjechanie mysza liczy main.js (cala strefa po lewej, razem z krawedzia ekranu, nalezy do panelu)
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&e.target.id!=='q'){if($('off').classList.contains('on'))offBox(false);else if(formOpen&&$('fC'))$('fC').click();else api.closePanel()}});
+window.onLang=tick;loadGlass();tick();setInterval(tick,15000);
+</script></body></html>

@@ -1,0 +1,68 @@
+<!doctype html><html lang="pl"><head><meta charset="utf-8"><link rel="stylesheet" href="glass.css">
+<style>
+#isl{position:absolute;top:8px;left:50%;width:76px;height:32px;margin-left:-38px;border-radius:16px;opacity:0;transform:translateY(-14px) scale(.82);transform-origin:50% 0;pointer-events:none;
+  --t:calc(.42s*var(--k));transition:width var(--t) var(--ease),height var(--t) var(--ease),margin-left var(--t) var(--ease),border-radius var(--t) var(--ease),opacity calc(.2s*var(--k)) ease,transform calc(.34s*var(--k)) var(--ease);will-change:width,height,transform;
+  box-shadow:0 12px 34px rgba(0,0,0,.38),0 2px 8px rgba(0,0,0,.24),inset 0 0 0 1px rgba(255,255,255,.15),inset 0 1px 0 rgba(255,255,255,.4)}
+body.on #isl{opacity:1;transform:none}body[data-m=card] #isl,body[data-m=list] #isl{pointer-events:auto}
+/* tresc ma byc czytelna takze nad jasnym programem: dodatkowe przyciemnienie szkla */
+#isl>.tint{position:absolute;inset:0;z-index:-1;border-radius:inherit;background:rgba(9,10,17,.5);pointer-events:none}
+.v{position:absolute;top:0;left:50%;opacity:0;visibility:hidden;transform:translateX(-50%) scale(.96);transform-origin:50% 0;transition:opacity calc(.14s*var(--k)) ease,transform calc(.3s*var(--k)) var(--ease),visibility 0s calc(.14s*var(--k))}
+body[data-m=pill] #vp,body[data-m=card] #vc,body[data-m=list] #vl{opacity:1;visibility:visible;transform:translateX(-50%);transition-delay:calc(.09s*var(--k)),0s,0s}
+#vp{height:32px;display:flex;align-items:center;gap:8px;padding:0 12px 0 6px;white-space:nowrap}
+#vp .st{display:flex}#vp .ic{width:22px;height:22px;border-radius:7px;font-size:11px;margin-left:-7px;box-shadow:0 0 0 2px rgba(20,21,30,.9)}#vp .ic:first-child{margin-left:0}#vp .ic img{width:18px;height:18px}#vp .ic .i{width:13px;height:13px}
+#vp b{font-weight:650;font-size:13px;font-variant-numeric:tabular-nums}
+#vc{width:400px;padding:12px 16px 12px 12px;display:flex;align-items:center;gap:13px;cursor:pointer}
+#vc .ic,#vl .ic{border-radius:13px;width:44px;height:44px}#vc .ic img{width:34px;height:34px}#vc .ic .i{width:23px;height:23px}
+#vl .ic{width:34px;height:34px;border-radius:10px}#vl .ic img{width:27px;height:27px}#vl .ic .i{width:18px;height:18px}
+.tx{flex:1;min-width:0}.ap{display:flex;gap:8px;font-size:11.5px;opacity:.68}.ap span:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ap span:last-child{margin-left:auto;flex:none}
+.tt{font-weight:650;font-size:14px;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.bd{font-size:12.5px;opacity:.82;margin-top:2px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.n{flex:none;min-width:26px;height:22px;padding:0 7px;border-radius:99px;background:var(--acc);color:var(--onacc,#111);font-weight:700;font-size:12px;display:grid;place-items:center}
+/* bateria: slupek z poziomem zamiast samej ikony */
+.bt{position:relative;width:44px;height:23px;border-radius:7px;box-shadow:inset 0 0 0 2px currentColor;color:#ffc26b;flex:none;margin:0 5px 0 1px}.bt::after{content:"";position:absolute;right:-4px;top:7px;width:3px;height:9px;border-radius:0 3px 3px 0;background:currentColor}.bt i{position:absolute;left:4px;top:4px;bottom:4px;border-radius:3px;background:currentColor;min-width:3px}
+.bt.crit{color:#ff7d7d}.bt.chg{color:#7dffa8}.bt.s{width:26px;height:14px;border-radius:5px;margin:0 4px 0 4px;box-shadow:inset 0 0 0 1.5px currentColor}.bt.s::after{top:4px;height:6px;right:-3px;width:2px}.bt.s i{left:3px;top:3px;bottom:3px;border-radius:2px}
+body[data-w=crit] #isl{box-shadow:0 12px 34px rgba(0,0,0,.38),inset 0 0 0 1.5px rgba(255,125,125,.75),inset 0 1px 0 rgba(255,255,255,.4)}
+#vl{width:400px;padding:14px 10px 10px}.hd{display:flex;align-items:center;gap:6px;padding:0 4px 8px 8px}.hd b{flex:1;font-size:14px;font-weight:650}.hd .btn{width:28px;height:28px}.hd .btn .i{width:14px;height:14px}.hd .pill{padding:6px 12px}
+#li{max-height:360px}.it{display:flex;align-items:center;gap:11px;padding:8px;border-radius:14px;cursor:pointer;transition:background .12s}.it:hover{background:rgba(255,255,255,.11)}.it .tt{font-size:13px}.it .bd{font-size:12px;-webkit-line-clamp:1;margin-top:1px}.it .bt{margin:0 0 0 1px;width:32px;height:18px}.it .bt::after{top:5px;height:8px}
+@media (prefers-reduced-motion:reduce){#isl,.v{transition-duration:.01s!important;transition-delay:0s!important}}
+</style></head><body data-m="hidden">
+<div id="isl" class="glass" data-acc="1"><i class="tint"></i><div class="v" id="vp"></div><div class="v" id="vc"></div><div class="v" id="vl"></div></div>
+<script src="palette.js"></script><script src="icons.js"></script><script src="common.js"></script><script src="i18n.js"></script>
+<script>
+let V={mode:'hidden',list:[],top:[],unread:0},prev='hidden',gT=0,seq=0;
+const ago=t=>{const m=Math.floor((Date.now()-t)/60000);return m<1?T('teraz','now'):m<60?m+' min':m<1440?Math.floor(m/60)+T(' godz.',' h'):Math.floor(m/1440)+T(' dn.',' d')};
+const batt=(x,s)=>`<div class="bt${x.kind==='charge'?' chg':x.critical?' crit':''}${s?' s':''}"><i style="width:calc((100% - ${s?6:8}px)*${Math.max(.08,(x.pct||0)/100)})"></i></div>`;
+const asIcon=x=>x.appId?{type:'app',appId:x.appId,name:x.app,key:'i'+x.key}:{type:'x',name:x.app,key:'i'+x.key};
+const icon=(x,s)=>x.kind==='batt'||x.kind==='charge'?batt(x,s):x.kind==='self'?`<div class="ic sym">${svg('bell')}</div>`:icHtml(asIcon(x));
+const left=m=>m>0?T('Zostało ok. ','About ')+(m>=60?Math.floor(m/60)+' h ':'')+(m%60)+' min'+T('',' left'):'';
+function words(x){
+  if(x.kind==='charge')return [T('Ładowanie ','Charging ')+x.pct+'%',T('Ładowarka podłączona','Charger connected'),T('Bateria','Battery')];
+  if(x.kind==='batt')return [T('Bateria ','Battery ')+x.pct+'%',(x.critical?T('Podłącz ładowarkę teraz.','Plug in the charger now.'):T('Naładuj laptop.','Charge your laptop.'))+(x.mins>0?' '+left(x.mins)+'.':''),T('Bateria','Battery')];
+  return x.hid?[T('Nowe powiadomienie','New notification'),'',x.app]:[x.title,x.body,x.app]}
+const text=(x,o)=>{const [t,b,a]=words(x);return `<div class="tx">${o&&(x.kind==='batt'||x.kind==='charge')?'':`<div class="ap"><span>${esc(a)}</span><span>${ago(x.t)}</span></div>`}<div class="tt">${esc(t)}</div>${b?`<div class="bd">${esc(b)}</div>`:''}</div>`};
+function fill(){
+  if(V.mode==='pill'){const n=V.unread;$('vp').innerHTML=`<div class="st">${V.top.map(x=>icon(x,1)).join('')}</div><b>${n===1&&V.top[0]&&V.top[0].kind==='batt'?V.top[0].pct+'%':n}</b>`;fillIcons($('vp'),V.top.map(asIcon))}
+  if(V.mode==='card'&&V.card){const x=V.card,n=V.unread-(x.flash?0:1);$('vc').innerHTML=icon(x)+text(x,1)+(n>0?`<div class="n">+${n}</div>`:'');fillIcons($('vc'),[asIcon(x)]);$('vc').onclick=()=>{if(!x.flash)api.isleDo('open')}}
+  if(V.mode==='list'){const s=$('li')?$('li').scrollTop:0;
+    $('vl').innerHTML=`<div class="hd"><b>${T('Ostatnie powiadomienia','Recent notifications')}</b><span class="pill" data-a="clear">${T('Wyczyść','Clear')}</span><div class="btn" data-a="settings" title="${T('Ustawienia powiadomień','Notification settings')}">${svg('gear')}</div><div class="btn" data-a="close" title="${T('Zamknij','Close')}">${svg('x')}</div></div><div class="scroll" id="li">${V.list.map((x,i)=>`<div class="it" data-i="${i}">${icon(x)}${text(x)}</div>`).join('')}</div>`;
+    $('li').scrollTop=s;fillIcons($('vl'),V.list.map(asIcon));
+    $('vl').querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>api.isleDo(b.dataset.a));$('vl').querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>api.isleDo('go',V.list[+b.dataset.i].key))}
+}
+function size(){const m=V.mode,e=m==='pill'?$('vp'):m==='card'?$('vc'):m==='list'?$('vl'):null;return e?[Math.ceil(e.offsetWidth),Math.ceil(e.offsetHeight)]:[76,32]}
+function pose(w,h){const s=$('isl').style;s.width=w+'px';s.height=h+'px';s.marginLeft=-w/2+'px';s.borderRadius=Math.min(26,h/2)+'px'}
+const inner=()=>window.innerWidth;
+function apply(){
+  const my=++seq,from=prev,m=V.mode;prev=m;fill();const c=V.card||V.top[0];document.body.dataset.w=m!=='list'&&c&&c.kind==='batt'&&c.critical?'crit':'';
+  const go=()=>{if(my!==seq)return;document.body.dataset.m=m;document.body.classList.toggle('on',m!=='hidden');if(m==='hidden')return;
+    const [w,h]=size();pose(w,h);api.isleRect({x:Math.round((inner()-w)/2),y:0,width:w,height:h+8});
+    clearTimeout(gT);layoutGlassForce();gT=setTimeout(layoutGlassForce,460)};
+  // tresc z nieaktywnych widokow znika takze z pamieci okna
+  clearTimeout(apply.w);apply.w=setTimeout(()=>{for(const [k,id] of [['pill','vp'],['card','vc'],['list','vl']])if(V.mode!==k)$(id).innerHTML=''},350);
+  // z ukrycia: najpierw mala pigulka, potem rozwiniecie
+  if(from==='hidden'&&m!=='hidden'){const s=$('isl').style;s.transition='none';pose(76,32);$('isl').offsetWidth;s.transition='';document.body.classList.add('on');setTimeout(go,m==='pill'?0:110)}else go();
+}
+api.onIsle(v=>{V=v;apply()});
+api.onPanel(s=>{glassFromMsg(s)});
+window.onLang=()=>{if(V.mode!=='hidden')apply()};
+setInterval(()=>{if(V.mode==='list')fill()},30000);
+loadGlass();api.getCfg().then(c=>{applyUi(c);setTimeout(()=>api.isleReady(),60)});
+</script></body></html>

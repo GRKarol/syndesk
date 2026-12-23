@@ -1,0 +1,342 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<title>SynDesk</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--p-bg, #0b0b0e); color: #e8e8ec; font: 14px "Segoe UI Variable Text", "Segoe UI", sans-serif; padding: 28px 32px 48px; }
+  h1 { font: 800 22px "Segoe UI Black", sans-serif; letter-spacing: .02em; }
+  .top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 26px; }
+  h2 { font-size: 11px; letter-spacing: .22em; text-transform: uppercase; opacity: .5; margin: 28px 0 12px; font-weight: 600; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 11px 0; border-bottom: 1px solid var(--p-line, #1b1b21); }
+  .row small { display: block; opacity: .5; margin-top: 2px; font-size: 12px; }
+  .sw { position: relative; width: 44px; height: 24px; flex: none; }
+  .sw input { opacity: 0; width: 100%; height: 100%; position: absolute; inset: 0; cursor: pointer; z-index: 2; }
+  .sw i { position: absolute; inset: 0; border-radius: 99px; background: #2a2a33; transition: .2s; }
+  .sw i::after { content: ""; position: absolute; width: 18px; height: 18px; border-radius: 50%; background: #aaa; top: 3px; left: 3px; transition: .2s; }
+  .sw input:checked + i { background: var(--acc, #f2f2f2); } .sw input:checked + i::after { left: 23px; background: var(--onacc, #111); }
+  .presets { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  .card { border: 1px solid var(--p-line, #23232b); border-radius: 14px; padding: 8px 8px 12px; cursor: pointer; position: relative; background: var(--p-surface, #111116); transition: .15s; }
+  .card:hover { border-color: #444; } .card.on { border-color: var(--acc, #f2f2f2); background: var(--p-raised, #17171d); }
+  .card b { display: block; margin: 9px 4px 2px; } .card span { opacity: .55; font-size: 12px; }
+  .walls { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+  .w { aspect-ratio: 16/10; border-radius: 10px; background-size: cover; background-position: center; border: 2px solid transparent; cursor: pointer; position: relative; }
+  .w.on { border-color: #fff; }
+  .w button { position: absolute; top: 6px; right: 6px; width: 22px; height: 22px; border-radius: 50%; border: 0; background: rgba(0,0,0,.65); color: #fff; cursor: pointer; display: none; }
+  .w:hover button { display: block; }
+  button.b { background: var(--acc, #f2f2f2); color: var(--onacc, #111); border: 0; border-radius: 9px; padding: 9px 16px; font: 600 13px "Segoe UI", sans-serif; cursor: pointer; }
+  button.g { background: var(--p-raised, #1c1c23); color: #ddd; border: 1px solid var(--p-line, #2a2a33); border-radius: 9px; padding: 9px 16px; font: 13px "Segoe UI", sans-serif; cursor: pointer; }
+  input[type=range] { width: 220px; accent-color: var(--acc, #f2f2f2); }
+  .chips{display:flex;flex-wrap:wrap;gap:6px;max-width:520px;justify-content:flex-end}.chips button{background:transparent;color:#aaa;border:1px solid #2a2a33;border-radius:99px;padding:6px 12px;cursor:pointer;font:12px 'Segoe UI', sans-serif}.chips button.on{background:var(--acc,#f2f2f2);color:var(--onacc,#111);border-color:transparent}
+  input[type=text], select { background: #15151b; color: #eee; border: 1px solid #2a2a33; border-radius: 8px; padding: 8px 10px; font: 13px "Segoe UI", sans-serif; width: 220px; }
+  .seg { display: flex; border: 1px solid #2a2a33; border-radius: 9px; overflow: hidden; }
+  .seg button { background: transparent; color: #aaa; border: 0; padding: 8px 16px; cursor: pointer; font: 13px "Segoe UI", sans-serif; }
+  .seg button.on { background: var(--acc, #f2f2f2); color: var(--onacc, #111); }
+  .card span { display: block; margin: 0 4px; }
+  .card .del { position: absolute; top: 12px; right: 12px; width: 24px; height: 24px; border-radius: 50%; border: 0; background: rgba(0,0,0,.7); color: #fff; cursor: pointer; display: none; } .card:hover .del, .card .del:focus-visible { display: block; }
+  ::-webkit-scrollbar { width: 10px; } ::-webkit-scrollbar-thumb { background: rgba(255,255,255,.18); border-radius: 9px; border: 2px solid transparent; background-clip: padding-box; } ::-webkit-scrollbar-track { background: transparent; }
+  #nav { position: sticky; top: 0; z-index: 20; display: flex; flex-wrap: wrap; gap: 6px; margin: 0 -32px 10px; padding: 12px 32px; background: color-mix(in srgb, var(--p-bg, #0b0b0e) 94%, transparent); border-bottom: 1px solid var(--p-line, #1b1b21); }
+  #nav button { background: none; border: 0; color: #cfcfd6; padding: 6px 11px; border-radius: 99px; cursor: pointer; font: 12.5px "Segoe UI", sans-serif; } #nav button:hover { background: var(--p-raised, #1c1c23); color: #fff; }
+  .row.na > :not(:first-child) { opacity: .3; pointer-events: none; } .row.na > :first-child { opacity: .6; }
+  h2 { scroll-margin-top: 90px; } button:focus-visible, input:focus-visible { outline: 2px solid var(--acc, #fff); outline-offset: 2px; }
+  .kr { display: flex; align-items: center; gap: 8px; } .kb { min-width: 190px; text-align: right; } .kr.rec .kb { color: var(--acc, #fff); font-weight: 600; }
+  .kerr { color: #ff9d9d; font-size: 12px; } .ic { width: 42px; height: 42px; border-radius: 13px; display: grid; place-items: center; font-weight: 700; color: #14161f; overflow: hidden; flex: none; } .ic .i { width: 22px; height: 22px; } .ic img { width: 36px; height: 36px; object-fit: contain; }
+  .keys { opacity: .6; font-size: 12px; margin-top: 30px; line-height: 1.8; }
+  kbd { background: var(--p-raised, #1c1c23); border: 1px solid var(--p-line, #2a2a33); border-radius: 6px; padding: 2px 7px; font: 600 12px "Segoe UI", sans-serif; margin-left: 3px; }
+</style>
+</head>
+<body>
+<div class="top">
+  <h1>SYNDESK</h1>
+  <div class="row" style="border:0;padding:0;gap:12px"><span>Pulpit włączony</span><label class="sw"><input type="checkbox" id="enabled"><i></i></label></div>
+</div>
+
+<div id="nav"></div>
+<h2 id="s-presets">Wyglądy i układy</h2>
+<div class="row" style="border:0;padding-bottom:6px"><div>Gotowe wyglądy<small>Tapeta, kolory, czcionki i układ naraz. Przed zmianą powstaje kopia ustawień.</small></div></div>
+<div class="presets" id="looks"></div>
+<div class="row" style="border:0;padding-bottom:6px;margin-top:10px"><div>Układy i Twoje presety<small>Układ widgetów bez zmiany tapety.</small></div></div>
+<div class="presets" id="presets"></div>
+<div class="row" style="margin-top:10px"><div>Zapisz obecny wygląd jako swój preset<small>Zapamiętuje układ, szkło, kolory, animacje i tapetę. Ta sama nazwa nadpisuje poprzedni zapis.</small></div><div style="display:flex;gap:8px"><input type="text" id="upName" placeholder="Nazwa presetu" maxlength="40" style="width:170px"><button class="b" id="upSave">Zapisz preset</button></div></div>
+
+<h2>Tapeta</h2>
+<div style="display:flex;gap:10px;margin-bottom:14px">
+  <button class="b" id="add">Dodaj obrazy…</button>
+  <button class="g" id="next">Następna</button>
+  <button class="g" id="folder">Otwórz folder</button>
+</div>
+<div class="walls" id="walls"></div>
+<div class="row"><div>Przyciemnienie<small>Żeby tekst był czytelny</small></div><input type="range" id="dim" min="0" max="0.8" step="0.01"></div>
+<div class="row"><div>Rozmycie tapety</div><input type="range" id="blur" min="0" max="30" step="1"></div>
+
+<h2>Pulpit i widgety</h2>
+<div class="row"><div>Edytuj pulpit<small>Przeciągaj widgety, zmieniaj rozmiar, dodawaj i usuwaj: zegar (5 stylów, czcionki, kolor), pogoda, obciążenie CPU/GPU/RAM, wykres giełdy, muzyka, skróty. Prawy przycisk myszy na pustym pulpicie też włącza edycję.</small></div><button class="b" id="deskEdit">Edytuj</button></div>
+<div class="row"><div>Dopasuj układ do tapety<small>Program sam rozkłada widgety w spokojnych, ciemnych miejscach tapety, z dala od twarzy i detali. Działa też z menu pod prawym przyciskiem na pulpicie.</small></div><button class="b" id="autoLay">Dopasuj</button></div>
+<div class="row"><div>Przywróć układ presetu<small>Wczytuje ponownie układ presetu wybranego powyżej</small></div><button class="g" id="resetLayout">Przywróć</button></div>
+
+<h2>Skróty i ikony</h2>
+<div id="scList"></div>
+<div class="row"><div>Szybki dostęp<small>Twoje foldery w panelu bocznym, obok Pobranych i Dokumentów</small></div><button class="g" id="plAdd">Dodaj folder…</button></div>
+<div id="plList"></div>
+
+<h2 id="s-keys">Skróty klawiszowe</h2>
+<div id="keyList"></div>
+<div class="row"><div>Ściągawka na ekranie<small>Pokazuje wszystkie skróty na środku ekranu</small></div><div style="display:flex;gap:8px"><button class="g" id="keyReset">Przywróć domyślne</button><button class="b" id="helpBtn">Pokaż</button></div></div>
+
+<h2>Szkło i motyw</h2>
+<div class="row"><div>Przezroczystość szkła<small>Mniej = bardziej przezroczyste</small></div><input type="range" id="g_alpha" min="0" max="120" step="1"></div>
+<div class="row"><div>Rozmycie tła pod szkłem<small>Mniej = mniej matowe</small></div><input type="range" id="g_blur" min="0" max="30" step="1"></div>
+<div class="row"><div>Połysk i odbicia</div><input type="range" id="g_sheen" min="0" max="150" step="1"></div>
+<div class="row"><div>Soczewka na krawędziach</div><input type="range" id="g_lens" min="0" max="150" step="1"></div>
+<div class="row"><div>Nasycenie kolorów szkła</div><input type="range" id="g_sat" min="80" max="260" step="1"></div>
+<div class="row"><div>Kolor motywu<small>Z tapety: paleta liczona z obrazu, obejmuje pulpit, panele i to okno. Własny: jeden kolor wszędzie.</small></div><div style="display:flex;gap:10px;align-items:center"><div class="seg" id="accm"><button data-v="wall">Z tapety</button><button data-v="fixed">Własny</button></div><input type="color" id="accc" style="width:38px;height:30px;border:0;background:none"></div></div>
+<div class="row"><div>Kolor napisów na pulpicie<small>Auto: ciemne na jasnej tapecie, jasne na ciemnej</small></div><div class="seg" id="txt"><button data-v="auto">Auto</button><button data-v="light">Jasne</button><button data-v="dark">Ciemne</button></div></div>
+<div class="row"><div>Czcionka SynDeska<small>Panele, paski i widgety. Czcionkę zegara wybierasz osobno, w jego opcjach na pulpicie.</small></div><div class="seg" id="uif"><button data-v="system">Systemowa</button><button data-v="outfit">Outfit</button><button data-v="manrope">Manrope</button><button data-v="barlow">Barlow</button><button data-v="jetbrains">JetBrains</button></div></div>
+<div class="row"><div>Kolor z okładki utworu<small>Dopasowany: kolor okładki przygaszony do jasności tapety, bez jaskrawych barw. Pełny: kolor jak na okładce.</small></div><div class="seg" id="cov"><button data-v="tone">Dopasowany</button><button data-v="full">Pełny</button><button data-v="off">Kolor motywu</button></div></div>
+<div class="row"><div>Szkło dopasowane do aplikacji pod spodem<small>Panel i górny pasek otwarte nad programem biorą jego obraz i kolory, a nie tapety</small></div><label class="sw"><input type="checkbox" id="glassApp"><i></i></label></div>
+<div class="row"><div>Szybkość pozostałych animacji<small>Elementy w panelach, przyciski. Wyżej = szybciej</small></div><input type="range" id="speed" min="50" max="220" step="5"></div>
+
+<h2>Pasek boczny</h2>
+<div class="row"><div>Otwieranie po najechaniu<small>Ile myszka musi stać przy lewej krawędzi: <b id="v_pd"></b></small></div><input type="range" id="a_pd" min="0" max="1000" step="10"></div>
+<div class="row"><div>Zamykanie po odjechaniu<small>Po jakim czasie od zjechania myszką z panelu się zamyka: <b id="v_pc"></b></small></div><input type="range" id="a_pc" min="0" max="3000" step="50"></div>
+<div class="row"><div>Animacja</div><div class="seg" id="a_pt"><button data-v="slide">Wysuw</button><button data-v="spring">Sprężyna</button><button data-v="fade">Przenikanie</button><button data-v="scale">Powiększenie</button><button data-v="blur">Rozmycie</button></div></div>
+<div class="row"><div>Długość animacji<small><b id="v_pu"></b></small></div><input type="range" id="a_pu" min="80" max="700" step="10"></div>
+
+<h2>Górny pasek</h2>
+<div class="row"><div>Otwieranie po najechaniu<small>Ile myszka musi stać przy górnej krawędzi: <b id="v_td"></b></small></div><input type="range" id="a_td" min="0" max="1000" step="10"></div>
+<div class="row"><div>Zamykanie po odjechaniu<small><b id="v_tc"></b></small></div><input type="range" id="a_tc" min="0" max="3000" step="50"></div>
+<div class="row"><div>Animacja</div><div class="seg" id="a_tt"><button data-v="drop">Wysuw</button><button data-v="spring">Sprężyna</button><button data-v="fade">Przenikanie</button><button data-v="scale">Powiększenie</button><button data-v="blur">Rozmycie</button></div></div>
+<div class="row"><div>Długość animacji<small><b id="v_tu"></b></small></div><input type="range" id="a_tu" min="80" max="700" step="10"></div>
+
+<h2 id="s-notify">Powiadomienia</h2>
+<div class="row"><div>Wyspa u góry ekranu<small>Mała pigułka, która rozwija się, gdy coś przyjdzie. Nie pokazuje się nad grami i pełnym ekranem. Wyłączona = żadnych powiadomień od SynDeska.</small></div><label class="sw"><input type="checkbox" id="n_on"><i></i></label></div>
+<div id="nBox">
+<div class="row"><div>Ostrzeżenia o baterii<small>Raz na każdy próg, znikają po podłączeniu ładowarki</small></div><label class="sw"><input type="checkbox" id="n_battery"><i></i></label></div>
+<div class="row"><div>Progi baterii w procentach<small id="nLvErr">Po przecinku, najwyżej 6 progów</small></div><input type="text" id="n_levels" placeholder="15, 5" maxlength="30" style="width:150px"></div>
+<div class="row"><div>Powiadomienia z innych programów<small id="nAcc">Czytane z tego komputera i nigdzie nie wysyłane</small></div><label class="sw"><input type="checkbox" id="n_windows"><i></i></label></div>
+<div class="row"><div>Ukryj treść wiadomości<small>Widać tylko nazwę programu, bez tytułu i tekstu</small></div><label class="sw"><input type="checkbox" id="n_hideText"><i></i></label></div>
+<div class="row"><div>Jak długo widać kartę<small><b id="v_secs"></b></small></div><input type="range" id="n_secs" min="3" max="20" step="1"></div>
+<div class="row"><div>Nowe programy<small>Co robić z programem, którego nie ma jeszcze na liście poniżej</small></div><div class="seg" id="nNew"><button data-v="1">Pokazuj</button><button data-v="0">Wyciszaj</button></div></div>
+<div class="row" style="align-items:flex-start"><div>Które programy pokazywać<small>Podświetlone wyskakują na wyspie. Wyciszone zostają tylko na liście w górnym pasku.</small></div><div class="chips" id="nApps"></div></div>
+<div class="row"><div>Sprawdź, jak to wygląda</div><div style="display:flex;gap:8px"><button class="g" id="nT2">Bateria 15%</button><button class="b" id="nT1">Powiadomienie</button></div></div>
+</div>
+
+<h2>Pasek programów na pulpicie</h2>
+<div class="row"><div>Czułość gładzika<small>Ile trzeba przesunąć palcami, żeby przejść o jedną aplikację. Kółko myszy działa bez zmian: <b id="v_pad"></b></small></div><input type="range" id="a_pad" min="20" max="300" step="5"></div>
+
+<h2>Układ i język</h2>
+<div class="row"><div>Położenie widgetów<small>Przesuwa cały układ do lewej albo prawej krawędzi. Środek = tak, jak je ułożyłeś</small></div><div class="seg" id="pos"><button data-v="left">Lewo</button><button data-v="center">Środek</button><button data-v="right">Prawo</button></div></div>
+<div class="row"><div>Język</div><div class="seg" id="lang"><button data-v="pl">Polski</button><button data-v="en">English</button></div></div>
+<div class="row"><div>Miasto do pogody<small>Puste = wykryj automatycznie</small></div><input type="text" id="city" placeholder="np. Kraków"></div>
+<div class="row"><div>Zegar 12-godzinny</div><label class="sw"><input type="checkbox" id="h12"><i></i></label></div>
+<div class="row"><div>Temperatura w °F</div><label class="sw"><input type="checkbox" id="tempF"><i></i></label></div>
+<div class="row"><div>Tydzień zaczyna się w niedzielę</div><label class="sw"><input type="checkbox" id="weekSun"><i></i></label></div>
+<div class="row" id="s-note" style="align-items:flex-start"><div>Notatka na pulpicie<small>Pokazuje ją widget „Notatka”. Dodasz go w edycji pulpitu.</small></div><textarea id="note" rows="4" maxlength="600" style="width:320px;resize:vertical;background:#16181f;color:#fff;border:1px solid #fff2;border-radius:10px;padding:10px 12px;font:13px/1.45 inherit;font-family:inherit"></textarea></div>
+
+<h2>Rynki</h2>
+<div class="row" style="align-items:flex-start"><div>Co obserwujesz<small>Pokazuje się w górnym pasku i panelu bocznym. Widget wykresu wybierasz w jego opcjach</small></div><div class="chips" id="mks"></div></div>
+<div class="row"><div>Dodaj własny symbol<small>Symbol z Yahoo Finance, np. CDR.WA, PKN.WA, AMZN, GBPPLN=X</small></div><div style="display:flex;gap:8px"><input type="text" id="mkNew" placeholder="np. CDR.WA" style="width:150px"><button class="b" id="mkAdd">Dodaj</button></div></div>
+
+<h2>Kursor myszy</h2>
+<div class="row"><div>Wygląd kursora<small>Zmienia się od razu w całym systemie. Windows przywraca zwykły kursor</small></div><div class="seg" id="cur"></div></div>
+
+<h2>Kopie ustawień</h2>
+<div class="row"><div>Zapisz kopię teraz<small>Zapamiętuje pulpit, widgety, szkło, motyw i resztę ustawień. Program robi też własne kopie sam, przed zmianami i przy starcie (ostatnie 40).</small></div><div style="display:flex;gap:8px"><input type="text" id="snapName" placeholder="Nazwa kopii" maxlength="60" style="width:170px"><button class="b" id="snapSave">Zapisz</button></div></div>
+<div id="snapList"></div>
+
+<h2>System</h2>
+<div class="row"><div>Ukryj pasek zadań Windows<small>Znika całkiem. Zastępuje go pasek boczny po lewej. Wraca po wyłączeniu SynDesk</small></div><label class="sw"><input type="checkbox" id="hideTaskbar"><i></i></label></div>
+<div class="row"><div>Pasek boczny wysuwa się po najechaniu na lewą krawędź<small>Wyłącz, jeśli ma się otwierać tylko skrótem klawiszowym</small></div><label class="sw"><input type="checkbox" id="edgeOpen"><i></i></label></div>
+<div class="row"><div>Ukryj ikony pulpitu<small>Wracają po wyłączeniu SynDesk lub zamknięciu</small></div><label class="sw"><input type="checkbox" id="hideIcons"><i></i></label></div>
+<div class="row"><div>Indeks plików<small id="idxs">—</small></div><button class="g" id="reidx">Odśwież</button></div>
+<div class="row"><div>Ekran blokady w stylu szkła<small>Zmienia tylko tło ekranu blokady. Zegar i logowanie zostają systemowe. Aktualizuje się przy zmianie tapety.</small></div><label class="sw"><input type="checkbox" id="lockSync"><i></i></label></div>
+<div class="row"><div>Tapeta ekranu blokady<small id="lockWs">Ta sama co pulpit</small></div><div style="display:flex;gap:8px;align-items:center"><div id="lockPrev" style="width:96px;height:54px;border-radius:8px;background:#222 center/cover;border:1px solid #fff2"></div><button class="g" id="lockPick">Wybierz</button><button class="g" id="lockSame">Jak pulpit</button></div></div>
+<div class="row"><div>Ustaw ekran blokady teraz</div><button id="lockNow" style="padding:8px 16px;border-radius:99px;border:1px solid #fff3;background:#fff1;color:#fff;cursor:pointer">Ustaw</button></div>
+<div class="row"><div>Płynne odblokowanie<small>Po odblokowaniu i po starcie Windows tapeta zostaje na ekranie, aż pulpit będzie gotowy: najwyżej 6 s, po starcie systemu 20 s. Klik pomija czekanie.</small></div><label class="sw"><input type="checkbox" id="curtain"><i></i></label></div>
+<div class="row"><div>Uruchamiaj z Windows</div><label class="sw"><input type="checkbox" id="autostart"><i></i></label></div>
+<div class="row"><div>SynDesk zamiast Eksploratora (wersja próbna)<small id="shellInfo">Po zalogowaniu startuje SynDesk, a pasek i menu Start Windows w ogóle się nie włączają. Tylko dla tego konta. Powrót: Ctrl+Alt+Shift+E. Gdy SynDesk nie wstanie, Eksplorator wraca sam.</small></div><button class="g" id="shellBox">Włącz</button></div>
+<div class="row"><div>Kreator pierwszego uruchomienia</div><button class="g" id="wiz">Otwórz kreator</button></div>
+<div class="row"><div>Wyłącz SynDesk<small>Wraca zwykły pulpit i pasek Windows. Komputer działa dalej.</small></div><button class="g" id="quit">Wyłącz</button></div>
+
+<div class="keys">W wyszukiwarce: <kbd>Enter</kbd> otwórz, <kbd>Ctrl</kbd>+<kbd>Enter</kbd> pokaż w folderze, <kbd>Shift</kbd>+<kbd>Enter</kbd> kopiuj ścieżkę.<br>Ikona w zasobniku (jeśli pasek zadań jest widoczny): klik = panel boczny, dwuklik = ustawienia.</div>
+
+<script src="i18n.js"></script><script src="palette.js"></script><script src="icons.js"></script><script src="hotkeys.js"></script><script src="thumb.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+let cfg;
+async function renderWalls() {
+  const l = await api.walls(), box = $('walls'); box.innerHTML = '';
+  l.forEach(w => {
+    const d = document.createElement('div');
+    d.className = 'w' + (w.path === cfg.wallpaper ? ' on' : '');
+    d.style.backgroundImage = `url("${w.url}")`; d.title = w.name;
+    d.onclick = () => api.setCfg({ wallpaper: w.path });
+    const x = document.createElement('button'); x.textContent = '×';
+    x.onclick = async e => { e.stopPropagation(); await api.deleteWall(w.path); renderWalls(); };
+    d.appendChild(x); box.appendChild(d);
+  });
+}
+function sync() {
+  $('enabled').checked = cfg.enabled;
+  const g = cfg.ui.glass; for (const k of ['alpha','blur','sheen','lens','sat']) $('g_' + k).value = g[k]; $('speed').value = cfg.ui.speed; $('accc').value = /^#/.test(cfg.ui.accent.color) ? cfg.ui.accent.color : '#8ab4ff';
+  document.querySelectorAll('#accm button').forEach(b => b.classList.toggle('on', b.dataset.v === cfg.ui.accent.mode));
+  $('dim').value = cfg.dim; $('blur').value = cfg.blur;
+  $('hideIcons').checked = cfg.hideIcons; $('hideTaskbar').checked = cfg.hideTaskbar; $('edgeOpen').checked = cfg.edgeOpen; $('autostart').checked = cfg.autostart; $('lockSync').checked = !!cfg.lockSync;
+  if (document.activeElement !== $('city')) $('city').value = cfg.city;
+  for (const k of ['h12', 'tempF', 'weekSun']) $(k).checked = !!cfg[k]; if (document.activeElement !== $('note')) $('note').value = cfg.note || '';
+  document.querySelectorAll('#pos button').forEach(b => b.classList.toggle('on', b.dataset.v === cfg.position));
+  document.querySelectorAll('#lang button').forEach(b => b.classList.toggle('on', b.dataset.v === cfg.lang));
+  const A = cfg.anim, ms = v => v ? v + ' ms' : 'wyłączone';
+  const S = (id, v, lab) => { if (document.activeElement !== $(id)) $(id).value = v; if (lab) $(lab).textContent = id.endsWith('d') && !v ? 'od razu' : ms(v); };
+  S('a_pd', A.panel.delay, 'v_pd'); S('a_pc', A.panel.close, 'v_pc'); S('a_pu', A.panel.dur, 'v_pu'); S('a_td', A.top.delay, 'v_td'); S('a_tc', A.top.close, 'v_tc'); S('a_tu', A.top.dur, 'v_tu');
+  if (document.activeElement !== $('a_pad')) $('a_pad').value = A.pad; $('v_pad').textContent = A.pad <= 50 ? 'bardzo czuły' : A.pad <= 100 ? 'średni' : 'mało czuły';
+  document.querySelectorAll('#a_pt button').forEach(b => b.classList.toggle('on', b.dataset.v === A.panel.type));
+  document.querySelectorAll('#a_tt button').forEach(b => b.classList.toggle('on', b.dataset.v === A.top.type));
+  document.querySelectorAll('#txt button').forEach(b => b.classList.toggle('on', b.dataset.v === (cfg.ui.text || 'auto')));
+  document.querySelectorAll('#uif button').forEach(b => b.classList.toggle('on', b.dataset.v === (cfg.ui.font || 'system')));
+  document.querySelectorAll('#cov button').forEach(b => b.classList.toggle('on', b.dataset.v === (cfg.ui.cover || 'tone')));
+  $('glassApp').checked = cfg.ui.glassApp !== false;
+  document.querySelectorAll('input[type=range]').forEach(r => r.style.setProperty('--p', ((r.value - r.min) / (r.max - r.min) * 100) + '%'));
+  const cat = mkCatS.concat((cfg.markets || []).filter(id => id.startsWith('y:')).map(id => ({ id, n: id.slice(2).toUpperCase() })));
+  $('mks').innerHTML = cat.map(m => `<button data-id="${m.id}" class="${(cfg.markets || []).includes(m.id) ? 'on' : ''}">${m.n}</button>`).join('');
+  $('mks').querySelectorAll('button').forEach(b => b.onclick = () => { const l = new Set(cfg.markets || []); l.has(b.dataset.id) ? l.delete(b.dataset.id) : l.add(b.dataset.id); api.setCfg({ markets: [...l] }); });
+  $('cur').innerHTML = curS.map(c => `<button data-v="${c.id}" class="${(cfg.cursor || 'win') === c.id ? 'on' : ''}">${en() ? c.n.replace('bardzo duży','extra large').replace('duży','large').replace('Szkło','Glass').replace('Grafit','Graphite').replace('Żar','Ember') : c.n}</button>`).join('');
+  $('cur').querySelectorAll('button').forEach(b => b.onclick = () => api.setCfg({ cursor: b.dataset.v }));
+  $('lockWs').textContent = cfg.lockWall ? cfg.lockWall.split(/[\\/]/).pop() : (cfg.lang === 'en' ? 'Same as desktop' : 'Ta sama co pulpit');
+  api.lockUrl().then(u => $('lockPrev').style.backgroundImage = u ? `url("${u}")` : '');
+  $('curtain').checked = cfg.curtain !== false;
+  { const N = cfg.notify; for (const k of ['on', 'battery', 'windows', 'hideText']) $('n_' + k).checked = N[k]; if (document.activeElement !== $('n_levels')) $('n_levels').value = N.levels.join(', '); $('n_secs').value = N.secs; $('n_secs').style.setProperty('--p', (N.secs - 3) / 17 * 100 + '%'); $('v_secs').textContent = N.secs + ' s'; $('nBox').style.display = N.on ? '' : 'none'; $('nNew').querySelectorAll('button').forEach(b => b.classList.toggle('on', (b.dataset.v === '1') === N.newApps)); renderNotify(); }
+  renderWalls(); renderPresets(); renderSc(); renderPlaces(); renderKeys(); retheme();
+}
+let ntKey = '';
+async function renderNotify(force) {
+  const k = JSON.stringify([cfg.notify, cfg.lang]); if (k === ntKey && !force) return; ntKey = k; const I = await api.notifyInfo();
+  $('nAcc').textContent = !api.plat.caps.toasts ? L2(...api.plat.why.toasts) : I.ok ? L2('Czytane z tego komputera i nigdzie nie wysyłane', 'Read on this computer and never sent anywhere') : L2('Windows nie daje teraz dostępu do powiadomień. Bateria i komunikaty SynDeska działają dalej.', 'Windows does not give access to notifications right now. Battery and SynDesk alerts still work.');
+  $('nApps').innerHTML = I.apps.length ? I.apps.map((a, i) => `<button data-i="${i}" class="${a.on ? 'on' : ''}">${es(a.name)}</button>`).join('') : `<small style="opacity:.5">${L2('Lista zapełni się, gdy przyjdą powiadomienia', 'The list fills up as notifications arrive')}</small>`;
+  $('nApps').querySelectorAll('[data-i]').forEach(b => b.onclick = () => { const a = I.apps[+b.dataset.i]; api.setCfg({ notify: { apps: { [a.key]: !a.on } } }); });
+}
+let mkCatS = [], curS = [];
+// suwaki: zapis z opoznieniem, zeby przeciaganie nie przeliczalo szkla kilkadziesiat razy na sekunde
+const later = (() => { const t = {}; return (k, fn, ms) => { clearTimeout(t[k]); t[k] = setTimeout(fn, ms || 140); }; })();
+const en = () => cfg.lang === 'en', L2 = (a, b) => en() ? b : a, es = x => String(x ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+let themeKey = ''; async function retheme() { const k = cfg.wallpaper + JSON.stringify(cfg.ui.accent); if (k === themeKey) return; themeKey = k; await SynPalette.themeWindow(cfg, await api.wallUrl()); }
+let prKey = '';
+async function renderPresets(force) {
+  const P = await api.presets(), u = await api.wallUrl(), k = JSON.stringify([P.own, u, cfg.preset, cfg.lang]); if (k === prKey && !force) return; prKey = k;
+  const day = (en() ? ['SUN','MON','TUE','WED','THU','FRI','SAT'] : ['NIE','PON','WTO','ŚRO','CZW','PIĄ','SOB'])[new Date().getDay()];
+  const card = (p, th) => `<div class="card${cfg.preset === p.id ? ' on' : ''}" data-p="${p.id}">${th}<b>${es(L2(p.pl, p.en))}</b><span>${es(L2(p.dpl, p.den))}</span></div>`;
+  $('looks').innerHTML = P.built.filter(p => p.look).map(p => card(p, SynThumb.shot(p.shot))).join(''); $('looks').querySelectorAll('[data-p]').forEach(c => c.onclick = () => api.setCfg({ preset: c.dataset.p }));
+  $('presets').innerHTML = P.built.filter(p => !p.look).map(p => `<div class="card${cfg.preset === p.id ? ' on' : ''}" data-p="${p.id}">${SynThumb.html(p.layout, u, day)}<b>${es(L2(p.pl, p.en))}</b><span>${es(L2(p.dpl, p.den))}</span></div>`).join('') + P.own.map(p => `<div class="card${cfg.preset === p.id ? ' on' : ''}" data-u="${p.id}">${SynThumb.html(p.layout, u, day)}<b>${es(p.name)}</b><span>${L2('Twój preset', 'Your preset')}</span><button class="del" title="${L2('Usuń', 'Remove')}">×</button></div>`).join('');
+  $('presets').querySelectorAll('[data-p]').forEach(c => c.onclick = () => api.setCfg({ preset: c.dataset.p }));
+  $('presets').querySelectorAll('[data-u]').forEach(c => { c.onclick = () => api.presetApply(c.dataset.u); const d = c.querySelector('.del'); d.onclick = async e => { e.stopPropagation(); if (d.dataset.sure !== '1') { d.dataset.sure = '1'; d.textContent = '?'; d.style.background = '#d33'; setTimeout(() => { d.dataset.sure = ''; d.textContent = '×'; d.style.background = ''; }, 2500); return; } await api.presetDel(c.dataset.u); renderPresets(true); }; });
+}
+let scKey = '';
+function renderSc() {
+  const l = cfg.shortcuts || [], k = JSON.stringify([l, cfg.lang]); if (k === scKey) return; scKey = k;
+  $('scList').innerHTML = l.length ? l.map((s, i) => `<div class="row"><div style="display:flex;gap:12px;align-items:center">${SynIcons.html(s)}<div>${es(s.name)}<small>${es((s.steps || '').split('\n')[0])}</small></div></div><button class="g" data-i="${i}">${L2('Zmień ikonę', 'Change icon')}</button></div>`).join('') : `<div class="row"><small>${L2('Nie masz jeszcze skrótów. Dodasz je w panelu bocznym: Skróty, dodaj.', 'No shortcuts yet. Add them in the side panel: Shortcuts, add.')}</small></div>`;
+  $('scList').querySelectorAll('[data-i]').forEach(b => b.onclick = () => { const s = l[+b.dataset.i]; SynIcons.open({ from: 'settings', item: s, pick: async v => api.setCfg({ shortcuts: ((await api.getCfg()).shortcuts || []).map(x => x.id === s.id ? { ...x, icon: v || undefined } : x) }) }); });
+}
+function renderPlaces() {
+  $('plList').innerHTML = (cfg.places || []).map((p, i) => `<div class="row"><div>${es(p.n)}<small>${es(p.p)}</small></div><button class="g" data-i="${i}">${L2('Usuń', 'Remove')}</button></div>`).join('');
+  $('plList').querySelectorAll('[data-i]').forEach(b => b.onclick = () => api.setCfg({ places: cfg.places.filter((_, i) => i !== +b.dataset.i) }));
+}
+/* skroty klawiszowe: klikasz Zmien, wciskasz nowy, Esc rezygnuje */
+let rec = '', recErr = {}, recTimer = 0;
+const kb = a => a ? a.split('+').map(k => `<kbd>${k}</kbd>`).join('') : L2('brak', 'none');
+const ERR = { altgr: ['Ctrl+Alt odpada: to AltGr i psuje polskie znaki', 'Ctrl+Alt is not allowed: it is AltGr and breaks accented letters'], win: ['Klawisz Windows jest zarezerwowany dla systemu', 'The Windows key is reserved for the system'], mods: ['Potrzebne dwa klawisze pomocnicze, np. Ctrl+Shift, albo Ctrl z klawiszem F', 'Use two modifiers such as Ctrl+Shift, or Ctrl with an F key'], reserved: ['Tego skrótu używa Windows albo programy', 'Windows or apps already use this one'], busy: ['Ten skrót zajął inny program', 'Another app has taken this one'], key: ['Tego klawisza nie da się użyć', 'This key cannot be used'] };
+async function renderKeys() {
+  const K = await api.keys(), nm = id => { const a = K.actions.find(x => x.id === id); return a ? L2(a.pl, a.en) : id; };
+  $('keyList').innerHTML = K.actions.map(a => { const er = recErr[a.id]; return `<div class="row" data-k="${a.id}"><div>${es(L2(a.pl, a.en))}${er ? `<div class="kerr">${es(er.err === 'taken' ? L2('Ten skrót ma już: ', 'Already used by: ') + nm(er.by) : L2(...(ERR[er.err] || ERR.key)))}</div>` : K.fail[a.id] ? `<div class="kerr">${L2('Nie działa: skrót zajął inny program. Ustaw inny.', 'Not working: another app has taken it. Choose a different one.')}</div>` : ''}</div><div class="kr${rec === a.id ? ' rec' : ''}"><span class="kb">${rec === a.id ? L2('Wciśnij nowy skrót…', 'Press the new shortcut…') : kb(K.keys[a.id])}</span><button class="g" data-ch>${rec === a.id ? L2('Anuluj', 'Cancel') : L2('Zmień', 'Change')}</button><button class="g" data-off title="${L2('Bez skrótu', 'No shortcut')}">×</button></div></div>`; }).join('');
+  $('keyList').querySelectorAll('[data-k]').forEach(r => { const id = r.dataset.k; r.querySelector('[data-ch]').onclick = () => startRec(rec === id ? '' : id); r.querySelector('[data-off]').onclick = async () => { await startRec(''); delete recErr[id]; await api.keySet(id, ''); renderKeys(); }; });
+}
+async function startRec(id) { clearTimeout(recTimer); rec = id; if (id) { delete recErr[id]; recTimer = setTimeout(() => startRec(''), 14000); } await api.keysRec(!!id); await renderKeys(); }
+addEventListener('keydown', async e => {
+  if (!rec) return; e.preventDefault(); e.stopPropagation(); if (e.key === 'Escape' && !e.ctrlKey && !e.shiftKey && !e.altKey) return startRec('');
+  const k = SynKeys.fromEvent(e), id = rec;
+  if (!k.done) { const el = document.querySelector('.kr.rec .kb'); if (el && k.accel) el.innerHTML = kb(k.accel) + ' …'; return; }
+  const r = await api.keySet(id, k.accel); if (!r.ok) recErr[id] = r; else delete recErr[id]; startRec('');
+}, true);
+addEventListener('blur', () => { if (rec) startRec(''); });
+function buildNav() { const h = [...document.querySelectorAll('h2')]; $('nav').innerHTML = h.map((x, i) => `<button data-i="${i}">${x.textContent}</button>`).join(''); $('nav').querySelectorAll('button').forEach(b => b.onclick = () => h[+b.dataset.i].scrollIntoView({ behavior: 'smooth' })); }
+(async () => {
+  mkCatS = await api.mkCat(); curS = await api.cursors();
+  cfg = await api.getCfg(); buildNav(); sync();
+  // funkcje, ktorych nie ma w tym systemie: wiersz zostaje, jest wygaszony i mowi dlaczego
+  const NA = { taskbar: ['hideTaskbar'], icons: ['hideIcons'], lockWall: ['lockSync', 'lockPick', 'lockNow'], cursor: ['cur'], curtain: ['curtain'], toasts: ['n_windows', 'n_hideText', 'nNew', 'nApps'], glassApp: ['glassApp'], shell: ['shellBox'] };
+  const na = () => { for (const [c, ids] of Object.entries(NA)) if (!api.plat.caps[c]) for (const id of ids) { const r = $(id) && $(id).closest('.row'); if (!r) continue; r.classList.add('na'); r.querySelectorAll('input,button').forEach(x => x.disabled = true); let s = r.querySelector('small'); if (!s) { s = document.createElement('small'); r.firstElementChild.append(s); } const w = L2(...api.plat.why[c]); if (s.textContent !== w) s.textContent = w; } };
+  na(); api.onCfg(() => setTimeout(na, 60));
+  let _snapLang = cfg.lang; api.onCfg(c => { cfg = c; sync(); if (c.lang !== _snapLang) { _snapLang = c.lang; renderSnaps(); recErr = {}; } });
+  for (const k of ['on', 'battery', 'windows', 'hideText']) $('n_' + k).onchange = e => api.setCfg({ notify: { [k]: e.target.checked } });
+  $('n_levels').onchange = e => { const l = e.target.value.split(/[^\d]+/).filter(Boolean).map(Number), ok = l.length > 0 && l.length <= 6 && l.every(n => n >= 1 && n <= 99); $('nLvErr').textContent = ok ? L2('Po przecinku, najwyżej 6 progów', 'Separated by commas, up to 6 levels') : L2('Wpisz liczby od 1 do 99, najwyżej 6', 'Enter numbers from 1 to 99, up to 6'); if (ok) { api.setCfg({ notify: { levels: l } }); e.target.blur(); } };
+  $('n_levels').onkeydown = e => { if (e.key === 'Enter') e.target.blur(); };
+  $('n_secs').oninput = e => { $('v_secs').textContent = e.target.value + ' s'; later('nsec', () => api.setCfg({ notify: { secs: +e.target.value } })); };
+  $('nNew').querySelectorAll('button').forEach(b => b.onclick = () => api.setCfg({ notify: { newApps: b.dataset.v === '1' } }));
+  $('nT1').onclick = () => api.notifyTest('self'); $('nT2').onclick = () => api.notifyTest('batt');
+  // drugi raz po chwili: miniatury presetow i tapety dorysowuja sie wyzej i spychaja sekcje w dol
+  api.onPanel(s => { const el = s.startsWith('goto:') && $('s-' + s.slice(5)); if (!el) return; el.scrollIntoView(); const y = scrollY; setTimeout(() => { if (Math.abs(scrollY - y) < 5) el.scrollIntoView(); }, 700); }); setInterval(() => { if (!document.hidden && cfg.notify.on) renderNotify(true); }, 15000);
+  $('enabled').onchange = e => api.setCfg({ enabled: e.target.checked });
+  $('upSave').onclick = async () => { const n = $('upName').value.trim(); if (!n) { $('upName').focus(); return; } await api.presetSave(n); $('upName').value = ''; renderPresets(true); };
+  $('upName').onkeydown = e => { if (e.key === 'Enter') $('upSave').click(); };
+  $('plAdd').onclick = () => api.placeAdd(); $('helpBtn').onclick = () => api.openHelp(); $('wiz').onclick = () => api.setupOpen();
+  $('keyReset').onclick = async () => { recErr = {}; await startRec(''); await api.keysReset(); renderKeys(); };
+  for (const k of ['h12', 'tempF', 'weekSun']) $(k).onchange = e => api.setCfg({ [k]: e.target.checked }); $('note').oninput = e => later('note', () => api.setCfg({ note: e.target.value }), 400);
+  $('curtain').onchange = e => api.setCfg({ curtain: e.target.checked });
+  for (const k of ['alpha','blur','sheen','lens','sat']) $('g_' + k).oninput = e => later('g' + k, () => api.setCfg({ ui: { glass: { [k]: +e.target.value } } }), k === 'blur' || k === 'sat' ? 250 : 90);
+  $('speed').oninput = e => later('sp', () => api.setCfg({ ui: { speed: +e.target.value } }));
+  const an = (id, bar, key) => $(id).oninput = e => { const v = +e.target.value; e.target.style.setProperty('--p', ((v - e.target.min) / (e.target.max - e.target.min) * 100) + '%'); later(id, () => api.setCfg({ anim: { [bar]: { [key]: v } } })); };
+  an('a_pd', 'panel', 'delay'); an('a_pc', 'panel', 'close'); an('a_pu', 'panel', 'dur'); an('a_td', 'top', 'delay'); an('a_tc', 'top', 'close'); an('a_tu', 'top', 'dur');
+  $('a_pad').oninput = e => later('pad', () => api.setCfg({ anim: { pad: +e.target.value } }));
+  document.querySelectorAll('#a_pt button').forEach(b => b.onclick = () => api.setCfg({ anim: { panel: { type: b.dataset.v } } }));
+  document.querySelectorAll('#a_tt button').forEach(b => b.onclick = () => api.setCfg({ anim: { top: { type: b.dataset.v } } }));
+  document.querySelectorAll('#txt button').forEach(b => b.onclick = () => api.setCfg({ ui: { text: b.dataset.v } }));
+  document.querySelectorAll('#uif button').forEach(b => b.onclick = () => api.setCfg({ ui: { font: b.dataset.v } }));
+  document.querySelectorAll('#cov button').forEach(b => b.onclick = () => api.setCfg({ ui: { cover: b.dataset.v } }));
+  $('glassApp').onchange = e => api.setCfg({ ui: { glassApp: e.target.checked } });
+  document.querySelectorAll('#accm button').forEach(b => b.onclick = () => api.setCfg({ ui: { accent: { mode: b.dataset.v } } }));
+  let acT = 0; $('accc').oninput = e => { const v = e.target.value; clearTimeout(acT); acT = setTimeout(() => api.setCfg({ ui: { accent: { mode: 'fixed', color: v } } }), 60); };
+  $('deskEdit').onclick = () => api.deskEdit(true);
+
+  async function renderSnaps() {
+    const L = await api.snapList(), box = $('snapList'); const en = cfg.lang === 'en';
+    if (!L.length) { box.innerHTML = '<div class="row"><small>' + (en ? 'No copies yet' : 'Brak kopii') + '</small></div>'; return; }
+    box.innerHTML = L.map(r => { const d = new Date(r.ts), t = d.toLocaleString(en ? 'en-GB' : 'pl-PL', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+      const nm = r.name ? (r.name === 'Automatyczna' ? (en ? 'Automatic' : 'Automatyczna') : r.name === 'Przy starcie' ? (en ? 'At start' : 'Przy starcie') : r.name === 'Przed zmianą presetu' ? (en ? 'Before preset change' : 'Przed zmianą presetu') : r.name === 'Przed apply.json' ? (en ? 'Before apply.json' : 'Przed apply.json') : r.name === 'Przed przywróceniem' ? (en ? 'Before restore' : 'Przed przywróceniem') : r.name) : '';
+      return '<div class="row" data-id="' + r.id + '"><div>' + (r.auto ? '<span style="opacity:.5;font-size:11px;margin-right:8px">' + (en ? 'AUTO' : 'AUTO') + '</span>' : '') + nm + '<small>' + t + ' · ' + (r.widgets || 0) + (en ? ' widgets' : ' widgetów') + '</small></div><div style="display:flex;gap:8px"><button class="g" data-r="1">' + (en ? 'Restore' : 'Przywróć') + '</button><button class="g" data-d="1">' + (en ? 'Delete' : 'Usuń') + '</button></div></div>'; }).join('');
+    box.querySelectorAll('.row').forEach(row => { const id = row.dataset.id;
+      row.querySelector('[data-r]').onclick = async e => { const b = e.target; if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = cfg.lang === 'en' ? 'Sure?' : 'Na pewno?'; setTimeout(() => { b.dataset.sure = ''; b.textContent = cfg.lang === 'en' ? 'Restore' : 'Przywróć'; }, 3000); return; } await api.snapRestore(id); renderSnaps(); };
+      row.querySelector('[data-d]').onclick = async () => { await api.snapDelete(id); renderSnaps(); }; });
+  }
+  $('snapSave').onclick = async () => { await api.snapSave($('snapName').value.trim()); $('snapName').value = ''; renderSnaps(); };
+  renderSnaps();
+  $('resetLayout').onclick = () => api.setCfg({ preset: cfg.preset, layoutReset: true });
+  $('dim').oninput = e => later('dim', () => api.setCfg({ dim: +e.target.value }), 60);
+  $('blur').oninput = e => later('blur', () => api.setCfg({ blur: +e.target.value }), 120);
+  $('hideIcons').onchange = e => api.setCfg({ hideIcons: e.target.checked });
+  $('hideTaskbar').onchange = e => api.setCfg({ hideTaskbar: e.target.checked });
+  $('edgeOpen').onchange = e => api.setCfg({ edgeOpen: e.target.checked });
+  $('reidx').onclick = () => api.reindex();
+  const showIdx = s => $('idxs').textContent = s.done ? 'zaindeksowano ' + s.n.toLocaleString('pl-PL') + ' plików' : 'indeksuję… ' + s.n.toLocaleString('pl-PL');
+  api.idxStatus().then(showIdx); setInterval(() => api.idxStatus().then(showIdx), 2000);
+  $('lockSync').onchange = e => api.setCfg({ lockSync: e.target.checked });
+  $('lockNow').onclick = async () => { $('lockNow').textContent = '…'; const r = await api.lockApply(); $('lockNow').textContent = /^ok/i.test(String(r).trim()) ? 'Gotowe' : 'Nie udało się'; setTimeout(() => $('lockNow').textContent = 'Ustaw', 2500); };
+  $('autostart').onchange = e => api.setCfg({ autostart: e.target.checked });
+  $('city').onchange = e => api.setCfg({ city: e.target.value.trim() });
+  document.querySelectorAll('#pos button').forEach(b => b.onclick = () => api.setCfg({ position: b.dataset.v }));
+  document.querySelectorAll('#lang button').forEach(b => b.onclick = () => api.setCfg({ lang: b.dataset.v }));
+  $('add').onclick = async () => { await api.pickWalls(); renderWalls(); };
+  $('next').onclick = () => api.nextWall(1);
+  $('folder').onclick = () => api.wallFolder();
+  // nigdy nie wlaczone domyslnie: dwa klikniecia tutaj i zmiana dopiero przy nastepnym logowaniu
+  let shOn = false; const shDraw = v => { shOn = v === 'on'; const b = $('shellBox'); b.dataset.sure = ''; b.textContent = shOn ? L2('Wyłącz', 'Turn off') : L2('Włącz', 'Turn on');
+    const m = { path: L2('Nie da się włączyć z tego folderu: w ścieżce jest znak, którego Windows tu nie przyjmie.', 'Cannot turn on from this folder: its path has a character Windows does not accept here.'), other: L2('To konto ma już ustawiony inny program zamiast Eksploratora. SynDesk go nie rusza.', 'This account already uses another program instead of Explorer. SynDesk leaves it alone.'), on: L2('Włączone od następnego logowania. Powrót: Ctrl+Alt+Shift+E.', 'On from the next sign-in. Way back: Ctrl+Alt+Shift+E.') }[v]; if (m) $('shellInfo').textContent = m; else if (v !== 'off') $('shellInfo').textContent = L2('Nie udało się. Nic nie zostało zmienione.', 'It did not work. Nothing was changed.'); };
+  if (api.plat.caps.shell) { api.shellGet().then(v => shDraw(v || 'off')); let shL = cfg.lang; api.onCfg(c => { if (c.lang !== shL) { shL = c.lang; setTimeout(() => shDraw(shOn ? 'on' : 'off'), 80); } }); $('shellBox').onclick = async e => { const b = e.target; if (!shOn && b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = L2('Na pewno?', 'Sure?'); setTimeout(() => { if (b.dataset.sure === '1') shDraw('off'); }, 4000); return; } b.disabled = true; const v = await api.shellSet(!shOn); b.disabled = false; shDraw(v); }; }
+  $('quit').onclick = e => { const b = e.target; if (b.dataset.sure === '1') { api.quit(); return; } b.dataset.sure = '1'; b.textContent = L2('Na pewno?', 'Sure?'); setTimeout(() => { b.dataset.sure = ''; b.textContent = L2('Wyłącz', 'Turn off'); }, 3000); };
+  $('autoLay').onclick = () => api.deskEdit('auto');
+  $('mkAdd').onclick = () => { const v = $('mkNew').value.trim().toUpperCase(); if (!/^[A-Z0-9^.=\-]{1,15}$/.test(v)) return; api.setCfg({ markets: [...new Set([...(cfg.markets || []), 'y:' + v])] }); $('mkNew').value = ''; };
+  $('lockPick').onclick = async () => { await api.lockPick(); };
+  $('lockSame').onclick = () => api.setCfg({ lockWall: '' });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,1611 @@
+process.env.UV_THREADPOOL_SIZE = process.env.UV_THREADPOOL_SIZE || '16';
+const {
+  app, BrowserWindow, Tray, Menu, ipcMain, screen, globalShortcut,
+  dialog, session, desktopCapturer, nativeImage, shell, clipboard, powerMonitor
+} = require('electron');
+const path = require('path');
+const fs = require('fs');
+const os = require('os');
+const { execFile, spawn, execFileSync } = require('child_process');
+const { pathToFileURL } = require('url');
+const { Index, search, fold } = require('./search');
+const { inPanelZone, LeaveTimer, inRect } = require('./hover');
+const { CurtainGate } = require('./curtain-gate');
+const HK = require('./hotkeys');
+const PR = require('./presets');
+const NT = require('./notify');
+const POWER = require('./power');
+const APPLY = require('./apply');
+// SYNDESK_PLATFORM tylko do testow: udaje inny system na atrapach
+const PLAT = process.env.SYNDESK_PLATFORM || process.platform, WIN = PLAT === 'win32';
+const PB = WIN ? path.win32 : path;   // sciezki programow maja zapis systemu
+const PLATFORM = require('./plat'), CAPS = PLATFORM.capsOf(PLAT);
+// Wayland nie pozwala programowi ustawic okna w tle ani czytac polozenia myszy, wiec na Linuksie idziemy przez X11 / XWayland.
+// Wybor musi byc w argumentach juz przy starcie, stad jednorazowe ponowne uruchomienie.
+const REEXEC = PLAT === 'linux' && process.platform === 'linux' && !!process.env.WAYLAND_DISPLAY && !!process.env.DISPLAY && !process.argv.some(a => a.startsWith('--ozone-platform'));
+if (REEXEC) { app.relaunch({ ...(process.env.APPIMAGE ? { execPath: process.env.APPIMAGE } : {}), args: ['--ozone-platform=x11', ...process.argv.slice(1)] }); app.exit(0); }
+const { suggestShortcuts, pickLang, defaultMarkets } = require('./firstrun');
+
+let W = null;
+if (WIN) try {
+  const koffi = require('koffi'); const u = koffi.load('user32.dll'), k32 = koffi.load('kernel32.dll');
+  const f = (lib, ret, name, args) => lib.func('__stdcall', name, ret, args), H = 'intptr';
+  W = {
+    fg: f(u, H, 'GetForegroundWindow', []), setFg: f(u, 'bool', 'SetForegroundWindow', [H]), show: f(u, 'bool', 'ShowWindow', [H, 'int']),
+    iconic: f(u, 'bool', 'IsIconic', [H]), visible: f(u, 'bool', 'IsWindowVisible', [H]), toTop: f(u, 'bool', 'BringWindowToTop', [H]),
+    pos: f(u, 'bool', 'SetWindowPos', [H, H, 'int', 'int', 'int', 'int', 'uint32']), getL: f(u, 'int32', 'GetWindowLongW', [H, 'int']),
+    setL: f(u, 'int32', 'SetWindowLongW', [H, 'int', 'int32']), tid: f(u, 'uint32', 'GetWindowThreadProcessId', [H, 'void *']),
+    attach: f(u, 'bool', 'AttachThreadInput', ['uint32', 'uint32', 'bool']), find: f(u, H, 'FindWindowW', ['str16', 'void *']),
+    rect: f(u, 'bool', 'GetWindowRect', [H, 'void *']), cls: f(u, 'int', 'GetClassNameW', [H, 'void *', 'int']),
+    key: f(u, 'void', 'keybd_event', ['uint8', 'uint8', 'uint32', 'uintptr']), me: f(k32, 'uint32', 'GetCurrentThreadId', []),
+    power: f(k32, 'bool', 'GetSystemPowerStatus', ['void *']), root: f(u, H, 'GetAncestor', [H, 'uint32']), spi: f(u, 'bool', 'SystemParametersInfoW', ['uint32', 'uint32', 'void *', 'uint32']), sm: f(u, 'int', 'GetSystemMetrics', ['int']), aks: f(u, 'int16', 'GetAsyncKeyState', ['int']), zoomed: f(u, 'bool', 'IsZoomed', [H]), koffi
+  };
+  try { W.quns = f(koffi.load('shell32.dll'), 'int32', 'SHQueryUserNotificationState', ['void *']); } catch {}
+} catch (e) { W = null; global.__werr = String(e && e.stack || e); }
+// Chromium zjada klikniecie w oknie, ktore nie moze dostac fokusu (MA_NOACTIVATEANDEAT). Pulpit odpowiada sam: klik tak, aktywacja nie.
+let deskSub = null, subSet = null; const subbed = new Set();
+function subclassDesk(h) {
+  if (!W || !h || subbed.has(h)) return;
+  try {
+    if (deskSub) { subbed.add(h); dlog('subclass ' + subSet(h, deskSub, 7, 0)); return; }
+    const k = W.koffi, cc = k.load('comctl32.dll');
+    const PROTO = k.proto('__stdcall', 'SynSubProc', 'intptr', ['intptr', 'uint32', 'uintptr', 'intptr', 'uintptr', 'uintptr']);
+    const set = cc.func('__stdcall', 'SetWindowSubclass', 'bool', ['intptr', k.pointer(PROTO), 'uintptr', 'uintptr']);
+    const def = cc.func('__stdcall', 'DefSubclassProc', 'intptr', ['intptr', 'uint32', 'uintptr', 'intptr']);
+    deskSub = k.register((hw, msg, wp, lp) => msg === 0x21 ? 3 : def(hw, msg, wp, lp), k.pointer(PROTO));
+    subSet = set; subbed.add(h); dlog('subclass ' + set(h, deskSub, 7, 0));
+  } catch (e) { dlog('subclass err ' + e); }
+}
+const hwndOf = w => { try { return Number(w.getNativeWindowHandle().readBigUInt64LE(0)); } catch { return 0; } };
+function wClass(h) { if (!W || !h) return ''; const b = Buffer.alloc(512); const n = W.cls(h, b, 256); return b.toString('utf16le', 0, n * 2); }
+function wRect(h) { const b = Buffer.alloc(16); if (!W || !W.rect(h, b)) return null; return { l: b.readInt32LE(0), t: b.readInt32LE(4), r: b.readInt32LE(8), b: b.readInt32LE(12) }; }
+// okno wysuwa sie na wierzch z fokusem klawiatury; wolane z procesu, ktory wlasnie dostal klikniecie, wiec Windows na to pozwala
+function nativeActivate(h) {
+  h = Number(h); if (!W || !h) { if (h) sysReq('act ' + h); return; }
+  try {
+    if (W.iconic(h)) W.show(h, 9); else if (!W.visible(h)) W.show(h, 5);
+    const fg = W.fg(), me = W.me(), ft = fg ? W.tid(fg, null) : 0, tt = W.tid(h, null);
+    if (ft && ft !== me) W.attach(me, ft, true);
+    if (tt && tt !== me && tt !== ft) W.attach(me, tt, true);
+    W.toTop(h); let ok = W.setFg(h);
+    if (!ok) { W.key(0xFC, 0, 0, 0); W.key(0xFC, 0, 2, 0); ok = W.setFg(h); }
+    if (ft && ft !== me) W.attach(me, ft, false);
+    if (tt && tt !== me && tt !== ft) W.attach(me, tt, false);
+    if (!ok) sysReq('act ' + h);
+  } catch (e) { dlog('activate ' + e); sysReq('act ' + h); }
+}
+function fgIsFull() {
+  if (!W) return false; const h = W.fg(); if (!h) return false; const c = wClass(h);
+  if (/^(Progman|WorkerW|Shell_TrayWnd)$/.test(c)) return false;
+  if ([desk, panel, top, settings, isle].some(w => w && !w.isDestroyed() && hwndOf(w) === h)) return false;
+  if (W.zoomed(h)) return false;
+  const r = wRect(h); if (!r) return false; const d = screen.getDisplayNearestPoint({ x: r.l + 10, y: r.t + 10 }).bounds, sf = screen.getPrimaryDisplay().scaleFactor || 1;
+  return r.l <= d.x * sf && r.t <= d.y * sf && r.r >= (d.x + d.width) * sf && r.b >= (d.y + d.height) * sf;
+}
+
+// SYNDESK_DATA = osobny folder danych (kopia testowa obok glownej): wlasne ustawienia, wlasna blokada jednej instancji
+const DATA = process.env.SYNDESK_DATA ? path.resolve(process.env.SYNDESK_DATA) : path.join(app.getPath('appData'), 'SynDesk');
+if (process.env.SYNDESK_DATA) app.setPath('userData', DATA);
+process.env.SYNDESK_DATA_DIR = DATA;   // skrypty PowerShell biora sciezke stad
+const BOOT = process.argv.includes('--boot');   // start razem z logowaniem do Windows
+const SHELL = WIN && process.argv.includes('--shell');   // uruchomiony przez shell.ps1 zamiast Eksploratora: nie ma paska ani ikon do chowania
+const T0 = Date.now();
+app.commandLine.appendSwitch('js-flags', '--max-old-space-size=160 --optimize-for-size');
+app.commandLine.appendSwitch('disable-features', 'SpareRendererForSitePerProcess,CalculateNativeWinOcclusion');
+const CFG_FILE = path.join(DATA, 'config.json');
+const USAGE_FILE = path.join(DATA, 'usage.json');
+// foldery uzytkownika pytamy o system: na polskim Linuksie to ~/Pobrane i ~/Obrazy, a na Windows OneDrive potrafi przeniesc Pulpit i Dokumenty
+function userDir(k, f) { const h = os.homedir(); let p = ''; try { p = app.getPath(k); } catch {} return p && path.resolve(p) !== path.resolve(h) ? p : path.join(h, f); }
+const DIRS = { desktop: userDir('desktop', 'Desktop'), documents: userDir('documents', 'Documents'), downloads: userDir('downloads', 'Downloads'), pictures: userDir('pictures', 'Pictures'), videos: userDir('videos', 'Videos'), music: userDir('music', 'Music') };
+const OLD_WALLS = path.join(os.homedir(), 'Pictures', 'SynDesk'), WALLS = fs.existsSync(OLD_WALLS) ? OLD_WALLS : path.join(DIRS.pictures, 'SynDesk');
+const BUILTIN = path.join(__dirname, 'assets', 'walls'), MASKS = path.join(__dirname, 'assets', 'masks');
+const PS = (f) => path.join(__dirname, f);
+const IMG_RE = /\.(jpe?g|png|webp|bmp|gif)$/i;
+const PANEL_W = 460;
+const NAT = PLATFORM.load(PLAT, { fold, lang: () => cfg.lang, log: m => dlog(m), ourPids: () => ourPids(), electron: require('electron') });   // null na Windows
+
+// widget Claude trafia do ukladu tylko u kogos, kto Claude naprawde ma
+const hasClaude = () => fs.existsSync(path.join(os.homedir(), '.claude')) || apps.some(a => fold(a.n) === 'claude');
+const presetLayout = id => { const b = deskBounds(); return PR.layoutFor(PR.PRESETS[id] ? id : PR.DEFAULT_PRESET, b.width, b.height, { claude: hasClaude() }); };
+
+const DEFAULT_UI = { font: 'system', glass: { alpha: 40, blur: 6, sheen: 70, lens: 100, sat: 150 }, accent: { mode: 'wall', color: '#8ab4ff' }, speed: 100, text: 'auto', glassApp: true, cover: 'tone' };
+const DEFAULT_ANIM = { panel: { delay: 250, close: 900, type: 'slide', dur: 260 }, top: { delay: 400, close: 450, type: 'drop', dur: 260 }, pad: 60 };
+const DEFAULTS = {
+  enabled: true, preset: PR.DEFAULT_PRESET, wallpaper: '', dim: 0.25, blur: 0, position: 'center',
+  lang: 'pl', city: '', hideIcons: true, hideTaskbar: true, edgeOpen: true, autostart: false, lockSync: false, shortcuts: [],
+  show: { weather: true, visualizer: false, bar: true, sysinfo: false, player: true, claude: true, dock: true },
+  ui: DEFAULT_UI, anim: DEFAULT_ANIM, layout: null, markets: ['btc', 'eth', '^spx', 'xauusd', 'usdpln', 'eurpln'], notifHidden: [], notifClear: 0, notify: NT.DEFAULT, lockWall: '', cursor: 'win',
+  h12: false, tempF: false, weekSun: false, note: '', wallsV: 0, cursorLook: false,
+  keys: HK.DEFAULTS, places: [], iconOver: {}, curtain: true, setupDone: true
+};
+
+const LOG = path.join(DATA, 'debug.log');
+function dlog(m) { try { fs.mkdirSync(DATA, { recursive: true }); const st = fs.existsSync(LOG) ? fs.statSync(LOG).size : 0; if (st > 400000) fs.writeFileSync(LOG, ''); fs.appendFileSync(LOG, new Date().toISOString().slice(11, 19) + ' ' + m + '\n'); } catch {} }
+process.on('uncaughtException', e => dlog('MAIN ' + (e && e.stack || e)));
+process.on('unhandledRejection', e => dlog('REJ ' + (e && e.stack || e)));
+function watch(w, name) {
+  w.webContents.on('console-message', (...a) => {
+    const d = a[0] && a[0].message !== undefined ? a[0] : { level: a[1], message: a[2], lineNumber: a[3], sourceId: a[4] };
+    const lv = d.level; if (lv === 'error' || lv === 'warning' || lv >= 2) dlog(`${name}: ${d.message} (${String(d.sourceId || '').split(/[\\/]/).pop()}:${d.lineNumber})`);
+  });
+  w.webContents.on('render-process-gone', (_e, r) => dlog(name + ' gone: ' + r.reason));
+}
+let cfg = { ...DEFAULTS };
+let desk = null, settings = null, panel = null, tray = null;
+let panelOpen = false, panelLock = 0, edgeArmed = true, tbDaemon = null;
+let usage = {};
+let apps = [], wins = [];
+const index = new Index();
+let lnkMap = new Map();
+let idxCount = 0, idxDone = false;
+
+/* ---------- config ---------- */
+// swiadome zamkniecie: flaga mowi straznikowi (zadanie 'SynDesk watchdog'), zeby nie odpalal programu z powrotem
+function userQuit() { try { fs.mkdirSync(DATA, { recursive: true }); fs.writeFileSync(path.join(DATA, 'quit.flag'), String(Date.now())); } catch {} dlog('wylaczenie na zyczenie'); app.quit(); }
+let firstRun = false;
+function loadCfg() {
+  try {
+    const j = JSON.parse(fs.readFileSync(CFG_FILE, 'utf8'));
+    cfg = { ...DEFAULTS, ...j, show: { ...DEFAULTS.show, ...(j.show || {}) } };
+  } catch (e) {
+    firstRun = e.code === 'ENOENT' && !snapIds().length;
+    const s = firstRun ? null : snapLatest();   // plik uszkodzony albo skasowany: bierzemy ostatnia kopie zamiast zaczynac od zera
+    if (!firstRun) dlog('config nie do odczytania (' + e.message + '), kopia: ' + !!s);
+    cfg = { ...DEFAULTS, ...((s && s.cfg) || {}), show: { ...DEFAULTS.show, ...((s && s.cfg && s.cfg.show) || {}) } };
+    if (firstRun) firstRunDefaults();
+  }
+  cfg.keys = HK.merge(cfg.keys); if (!Array.isArray(cfg.places)) cfg.places = []; if (!Array.isArray(cfg.shortcuts)) cfg.shortcuts = []; if (!cfg.iconOver || typeof cfg.iconOver !== 'object') cfg.iconOver = {};
+  cfg.ui = mergeUi(DEFAULT_UI, cfg.ui); cfg.anim = mergeAnim(DEFAULT_ANIM, cfg.anim); cfg.notify = NT.merge(NT.DEFAULT, cfg.notify); cfg.notifHidden = NT.cleanHidden(cfg.notifHidden);
+  // wylaczenie pulpitu (F11, tray, ustawienia) dziala tylko do konca sesji programu: po kazdym starcie SynDesk jest wlaczony
+  if (cfg.enabled === false) dlog('start: enabled=false w configu, wymuszam true'); cfg.enabled = true;
+  if (!Array.isArray(cfg.layout)) cfg.layout = presetLayout(cfg.preset);
+  try { usage = JSON.parse(fs.readFileSync(USAGE_FILE, 'utf8')); } catch { usage = {}; }
+}
+function mergeUi(a, b) { b = b || {}; return { ...a, ...b, glass: { ...a.glass, ...(b.glass || {}) }, accent: { ...a.accent, ...(b.accent || {}) } }; }
+function mergeAnim(a, b) { b = b || {}; return { ...a, ...b, panel: { ...a.panel, ...(b.panel || {}) }, top: { ...a.top, ...(b.top || {}) } }; }
+// zapis przez plik tymczasowy: twarde wylaczenie w trakcie nie zostawi urwanego pliku
+function saveCfg() { fs.mkdirSync(DATA, { recursive: true }); const t = CFG_FILE + '.tmp'; fs.writeFileSync(t, JSON.stringify(cfg, null, 2)); try { fs.renameSync(t, CFG_FILE); } catch { fs.writeFileSync(CFG_FILE, JSON.stringify(cfg, null, 2)); } }
+
+/* ---------- pierwszy start ---------- */
+function firstRunDefaults() {
+  let langs = []; try { langs = app.getPreferredSystemLanguages(); } catch {} if (!langs.length) langs = [app.getLocale()];
+  const lang = pickLang(langs);
+  // pasek Windows chowamy dopiero po kreatorze: nikt nie ma stracic go z oczu bez uprzedzenia
+  Object.assign(cfg, { lang, markets: defaultMarkets(lang), preset: PR.FIRST_LOOK, dim: PR.PRESETS[PR.FIRST_LOOK].dim, ui: mergeUi(DEFAULT_UI, lookUi(PR.FIRST_LOOK)), hideTaskbar: false, hideIcons: false, autostart: false, setupDone: false, layout: null });
+}
+function copyBuiltinWalls(all = true) {
+  cfg.wallsV = 2; saveCfg();   // aktualizacja doklada raz tylko nowe tapety; skasowane przez uzytkownika nie wracaja
+  try { fs.mkdirSync(WALLS, { recursive: true }); for (const f of fs.readdirSync(BUILTIN)) { const d = path.join(WALLS, f); if (IMG_RE.test(f) && (all || !/^syndesk-\d/.test(f)) && !fs.existsSync(d)) fs.copyFileSync(path.join(BUILTIN, f), d); } } catch (e) { dlog('tapety: ' + e.message); }
+}
+// gotowy wyglad: tapeta z pakietu trafia do folderu uzytkownika (takze u kogos, kto zaktualizowal starsza wersje albo ja skasowal)
+function lookWall(id) {
+  const P = PR.PRESETS[id]; if (!P || !P.wall) return '';
+  const d = path.join(WALLS, P.wall); try { if (!fs.existsSync(d)) { fs.mkdirSync(WALLS, { recursive: true }); fs.copyFileSync(path.join(BUILTIN, P.wall), d); } return d; } catch (e) { dlog('tapeta wygladu: ' + e.message); const q = path.join(BUILTIN, P.wall); return fs.existsSync(q) ? q : ''; }
+}
+function lookUi(id) { const P = PR.PRESETS[id] || {}; return P.look ? { ...P.ui, accent: { ...P.ui.accent, look: id } } : P.ui; }
+// maska pierwszego planu (gora, wiezowce) pasuje tylko do niezmienionej tapety z pakietu; data: bo CSS nie przyjmuje maski z file://
+function wallMask() {
+  const n = path.basename(cfg.wallpaper || ''), m = path.join(MASKS, n.replace(/\.jpg$/i, '.png'));
+  try { return /^syndesk-[a-z-]+\.jpg$/.test(n) && fs.statSync(cfg.wallpaper).size === fs.statSync(path.join(BUILTIN, n)).size && fs.existsSync(m) ? 'data:image/png;base64,' + fs.readFileSync(m).toString('base64') : ''; } catch { return ''; }
+}
+let setupWin = null;
+function openSetup() {
+  if (setupWin && !setupWin.isDestroyed()) { setupWin.show(); setupWin.focus(); return; }
+  const wa = screen.getPrimaryDisplay().workArea;
+  setupWin = new BrowserWindow({ width: Math.min(1000, wa.width - 40), height: Math.min(720, wa.height - 40), center: true, title: 'SynDesk', backgroundColor: '#0b0b0e', autoHideMenuBar: true, resizable: false, maximizable: false,
+    icon: path.join(__dirname, 'assets', 'icon.png'), webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true } });
+  setupWin.setMenu(null); watch(setupWin, 'setup'); setupWin.loadFile(path.join(__dirname, 'setup.html'));
+  // zamkniecie krzyzykiem = zostaja ustawienia domyslne, program i tak ma dzialac
+  setupWin.on('closed', () => { setupWin = null; if (!cfg.setupDone && !restored) finishSetup({}); });
+}
+function finishSetup(o) {
+  const first = !cfg.setupDone, pt = { setupDone: true };
+  if (typeof o.notify === 'boolean') pt.notify = { on: o.notify };
+  for (const k of ['hideTaskbar', 'hideIcons', 'autostart', 'edgeOpen']) if (typeof o[k] === 'boolean') pt[k] = o[k]; else if (first && k.startsWith('hide')) pt[k] = true;
+  setCfg(pt); if (setupWin && !setupWin.isDestroyed()) setupWin.close();
+}
+
+
+/* ---------- kopie ustawien (snapshoty): reczne i automatyczne, z mozliwoscia przywrocenia ---------- */
+const SNAP_DIR = path.join(DATA, 'snapshots');
+let lastAutoSnap = 0;
+function snapIds() { try { return fs.readdirSync(SNAP_DIR).filter(f => f.endsWith('.json')).map(f => f.slice(0, -5)); } catch { return []; } }
+function snapRead(id) { try { return JSON.parse(fs.readFileSync(path.join(SNAP_DIR, String(id).replace(/[^\w-]/g, '') + '.json'), 'utf8')); } catch { return null; } }
+function snapLatest() { const ids = snapIds().sort(); return ids.length ? snapRead(ids[ids.length - 1]) : null; }
+function snapWrite(c, name, auto) {
+  try {
+    fs.mkdirSync(SNAP_DIR, { recursive: true });
+    let ts = Date.now(), id; do { id = ts + (auto ? '-a' : '-m'); ts++; } while (fs.existsSync(path.join(SNAP_DIR, id + '.json')));
+    const rec = { ts: Date.now(), name: name || '', auto: !!auto, cfg: JSON.parse(JSON.stringify(c)) };
+    fs.writeFileSync(path.join(SNAP_DIR, id + '.json'), JSON.stringify(rec));
+    const autos = snapIds().filter(i => i.endsWith('-a')).sort();
+    autos.slice(0, Math.max(0, autos.length - 40)).forEach(i => { try { fs.unlinkSync(path.join(SNAP_DIR, i + '.json')); } catch {} });
+    return id;
+  } catch (e) { dlog('snap blad: ' + e.message); return null; }
+}
+// automatyczna kopia STANU SPRZED zmiany, nie czesciej niz co 3 min i tylko gdy cos sie realnie rozni od ostatniej kopii
+function autoSnap(before, name) {
+  if (Date.now() - lastAutoSnap < 180000) return;
+  const last = snapLatest();
+  if (last && JSON.stringify(last.cfg) === JSON.stringify(before)) { lastAutoSnap = Date.now(); return; }
+  snapWrite(before, name || 'Automatyczna', true); lastAutoSnap = Date.now();
+}
+function snapList() {
+  return snapIds().sort().reverse().map(id => { const r = snapRead(id); if (!r) return null;
+    const L = r.cfg && Array.isArray(r.cfg.layout) ? r.cfg.layout : [];
+    return { id, ts: r.ts, name: r.name || '', auto: !!r.auto, preset: r.cfg && r.cfg.preset, widgets: L.length }; }).filter(Boolean);
+}
+function snapRestore(id) {
+  const r = snapRead(id); if (!r || !r.cfg) return false;
+  snapWrite(cfg, 'Przed przywróceniem', true); lastAutoSnap = Date.now();
+  const prev = JSON.parse(JSON.stringify(cfg)), j = r.cfg;
+  cfg = { ...DEFAULTS, ...j, show: { ...DEFAULTS.show, ...(j.show || {}) }, enabled: prev.enabled };
+  cfg.ui = mergeUi(DEFAULT_UI, cfg.ui); cfg.anim = mergeAnim(DEFAULT_ANIM, cfg.anim); cfg.notify = NT.merge(NT.DEFAULT, cfg.notify); cfg.notifHidden = NT.cleanHidden(cfg.notifHidden);
+  if (!Array.isArray(cfg.layout)) cfg.layout = presetLayout(cfg.preset);
+  cfg.keys = HK.merge(cfg.keys);
+  saveCfg(); applyEffects(prev); broadcast(); return true;
+}
+let usageTimer = null;
+function saveUsageNow() { fs.mkdirSync(DATA, { recursive: true }); fs.writeFileSync(USAGE_FILE, JSON.stringify(usage)); }
+function saveUsageSoon() { clearTimeout(usageTimer); usageTimer = setTimeout(() => { try { saveUsageNow(); } catch {} }, 1500); }
+function broadcast() {
+  for (const w of [desk, settings, panel, top, conWin, setupWin, helpWin, isle]) if (w && !w.isDestroyed()) w.webContents.send('config', cfg);
+  refreshTray();
+}
+
+/* ---------- tapety ---------- */
+function listWalls() {
+  try {
+    fs.mkdirSync(WALLS, { recursive: true });
+    return fs.readdirSync(WALLS).filter(f => IMG_RE.test(f)).map(f => {
+      const p = path.join(WALLS, f); return { path: p, name: f, url: pathToFileURL(p).href };
+    });
+  } catch { return []; }
+}
+function wallUrl() { return cfg.wallpaper && fs.existsSync(cfg.wallpaper) ? pathToFileURL(cfg.wallpaper).href : ''; }
+function nextWall(step = 1) {
+  const l = listWalls(); if (!l.length) return;
+  const i = l.findIndex(x => x.path === cfg.wallpaper);
+  setCfg({ wallpaper: l[(i + step + l.length) % l.length].path });
+}
+async function importNatWallpaper() {   // Linux, macOS: tapeta systemu, jesli da sie ja odczytac
+  if (cfg.wallpaper && fs.existsSync(cfg.wallpaper)) return; const have = listWalls(); if (have.length) { cfg.wallpaper = have[0].path; return; }
+  try { const p = await Promise.race([NAT.wallpaper(), new Promise(r => setTimeout(() => r(''), 5000))]); if (p && IMG_RE.test(p)) { fs.mkdirSync(WALLS, { recursive: true }); const d = path.join(WALLS, 'system-tapeta' + path.extname(p)); fs.copyFileSync(p, d); cfg.wallpaper = d; } } catch (e) { dlog('tapeta systemu: ' + e.message); }
+}
+function importCurrentWindowsWallpaper() {
+  if (cfg.wallpaper && fs.existsSync(cfg.wallpaper)) return;
+  fs.mkdirSync(WALLS, { recursive: true });
+  const existing = listWalls();
+  if (existing.length) { cfg.wallpaper = existing[0].path; return; }
+  const cands = [];
+  try {
+    const out = execFileSync('powershell.exe', ['-NoProfile', '-Command', "(Get-ItemProperty 'HKCU:\\Control Panel\\Desktop').WallPaper"], { encoding: 'utf8', timeout: 8000 }).trim();
+    if (out) cands.push(out);
+  } catch {}
+  cands.push(path.join(process.env.APPDATA || '', 'Microsoft', 'Windows', 'Themes', 'TranscodedWallpaper'));
+  for (const c of cands) {
+    try {
+      if (c && fs.existsSync(c)) {
+        const dst = path.join(WALLS, 'windows-tapeta' + (IMG_RE.test(c) ? path.extname(c) : '.jpg'));
+        fs.copyFileSync(c, dst); cfg.wallpaper = dst; return;
+      }
+    } catch {}
+  }
+}
+
+/* ---------- efekty ustawien ---------- */
+let weatherCache = null;
+function applyEffects(prev) {
+  if (restored) return;   // program sie zamyka: nic juz nie wolno chowac
+  if (!prev || prev.enabled !== cfg.enabled) applyEnabled();
+  if (!prev || prev.hideIcons !== cfg.hideIcons) applyIcons();
+  if (!prev || prev.hideTaskbar !== cfg.hideTaskbar) applyTaskbar();
+  if (!prev || prev.autostart !== cfg.autostart) {
+    // kopia testowa (SYNDESK_DATA) nigdy nie rusza autostartu; przy starcie bez zgody tez nic nie wpisujemy
+    if (!process.env.SYNDESK_DATA && (prev || cfg.autostart)) try { if (NAT) NAT.autostart(!!cfg.autostart, process.execPath, app.isPackaged ? ['--boot'] : [app.getAppPath(), '--boot']); else app.setLoginItemSettings({ openAtLogin: !!cfg.autostart, path: process.execPath, args: app.isPackaged ? ['--boot'] : [app.getAppPath(), '--boot'] }); } catch {}
+  }
+  if (prev && prev.city !== cfg.city) weatherCache = null;
+  if (prev && (prev.wallpaper !== cfg.wallpaper || prev.lockWall !== cfg.lockWall || (!prev.lockSync && cfg.lockSync))) lockSoon();
+  if (prev ? prev.cursor !== cfg.cursor : cfg.cursor && cfg.cursor !== 'win') applyCursor(cfg.cursor);
+  if (!prev || JSON.stringify(prev.keys) !== JSON.stringify(cfg.keys)) registerKeys();
+  if (prev && JSON.stringify(prev.notify) !== JSON.stringify(cfg.notify)) notifyChanged(NT.merge(NT.DEFAULT, prev.notify));
+  if (prev && prev.enabled !== cfg.enabled) isleEnv();
+}
+function setCfg(patch) {
+  const prev = JSON.parse(JSON.stringify(cfg));
+  // zmiana presetu podmienia caly wyglad, wiec kopia robi sie zawsze, bez limitu 3 minut
+  const LK = patch.preset && PR.PRESETS[patch.preset] && PR.PRESETS[patch.preset].look, newPreset = patch.preset && (patch.preset !== cfg.preset || LK) && PR.PRESETS[patch.preset] && !patch.layout;
+  if (newPreset || patch.layoutReset) { snapWrite(prev, 'Przed zmianą presetu', true); lastAutoSnap = Date.now(); } else autoSnap(prev);
+  if (patch.layoutReset) { delete patch.layoutReset; const own = upRead().find(x => x.id === cfg.preset); patch.layout = own && !patch.preset ? JSON.parse(JSON.stringify(own.cfg.layout)) : presetLayout(patch.preset || cfg.preset); }
+  if (newPreset) { const P = PR.PRESETS[patch.preset]; patch.layout = presetLayout(patch.preset); patch.position = 'center'; if (P.ui && !patch.ui) patch.ui = lookUi(patch.preset); else if (LK) patch.ui = mergeUi(lookUi(patch.preset), patch.ui); if (P.dim != null && patch.dim == null) patch.dim = P.dim;
+    if (LK) { patch.blur = patch.blur || 0; if (!patch.wallpaper) { const w = lookWall(patch.preset); if (w) patch.wallpaper = w; }
+      // kursor wybrany recznie (np. bardzo duzy) zostaje; wyglad podmienia tylko zwykly albo ustawiony przez inny wyglad
+      if (CAPS.cursor && !patch.cursor && (!cfg.cursor || cfg.cursor === 'win' || cfg.cursorLook)) { patch.cursor = P.cursor || 'win'; patch.cursorLook = patch.cursor !== 'win'; } } }
+  else {
+    if (patch.cursor) patch.cursorLook = false;
+    // wlasna tapeta albo kolor po wybraniu wygladu: kolor i jasnosc napisow znowu licza sie z tapety, chyba ze uzytkownik podal swoje
+    const own = cfg.ui.accent.look, u = patch.ui || {};
+    if (own && patch.wallpaper && patch.wallpaper !== cfg.wallpaper && !(u.accent && u.accent.look)) patch.ui = { ...u, accent: { mode: 'wall', ...(u.accent || {}), look: '' }, ...(u.text ? {} : { text: 'auto' }) };
+    else if (own && u.accent && u.accent.look === undefined) patch.ui = { ...u, accent: { ...u.accent, look: '' } };
+  }
+  if (patch.keys) patch.keys = HK.merge({ ...cfg.keys, ...patch.keys });
+  if (patch.show) patch.show = { ...cfg.show, ...patch.show };
+  if (patch.ui) patch.ui = mergeUi(cfg.ui, patch.ui);
+  if (patch.anim) patch.anim = mergeAnim(cfg.anim, patch.anim);
+  if (patch.notify) patch.notify = NT.merge(cfg.notify, patch.notify);
+  cfg = { ...cfg, ...patch };
+  saveCfg(); applyEffects(prev); broadcast();
+}
+// apply.json w folderze danych: uklad zapisany przez czlowieka albo jego AI. Przed zmiana zawsze powstaje kopia, wynik laduje w apply-result.json
+const APPLY_FILE = path.join(DATA, 'apply.json'), APPLY_OUT = path.join(DATA, 'apply-result.json'); let applyBusy = false, applySeen = 0;
+function pollApply() {
+  if (applyBusy || restored) return; let st; try { st = fs.lstatSync(APPLY_FILE); } catch { applySeen = 0; return; }
+  if (applySeen !== st.mtimeMs) { applySeen = st.mtimeMs; return; }   // czekamy, az zapis sie skonczy
+  applyBusy = true; let p = null, err = '';
+  try { if (!st.isFile() || st.size > 262144) throw new Error('za duzy albo nie jest plikiem'); p = JSON.parse(fs.readFileSync(APPLY_FILE, 'utf8').replace(/^\uFEFF/, '')); } catch (e) { err = 'apply.json: ' + e.message; }
+  const r = err ? { patch: {}, bad: [err] } : APPLY.clean(p, { isImage: f => path.isAbsolute(f) && IMG_RE.test(f) && fs.existsSync(f), shortcuts: cfg.shortcuts, keys: cfg.keys }), changed = Object.keys(r.patch);
+  try { fs.rmSync(APPLY_FILE, { force: true }); } catch {}
+  if (changed.length) { snapWrite(JSON.parse(JSON.stringify(cfg)), 'Przed apply.json', true); lastAutoSnap = Date.now(); const { preset, ...rest } = r.patch; if (preset) setCfg({ preset, ...(preset === cfg.preset ? { layoutReset: 1 } : {}) }); if (Object.keys(rest).length) setCfg(rest); }
+  const d = screen.getPrimaryDisplay().bounds;
+  const out = { ok: !err, changed, problems: r.bad, info: { platform: PLAT, screen: { width: d.width, height: d.height }, presets: Object.keys(PR.PRESETS), widgets: APPLY.WIDGETS, apps: apps.map(a => a.n).slice(0, 500), wallpapers: listWalls().map(w => w.path),
+    current: { preset: cfg.preset, wallpaper: cfg.wallpaper, dim: cfg.dim, lang: cfg.lang, ui: cfg.ui, anim: cfg.anim, markets: cfg.markets, keys: cfg.keys, layout: (cfg.layout || []).map(({ type, x, y, s, o }) => ({ type, x, y, s, o })), shortcuts: (cfg.shortcuts || []).map(s => ({ name: s.name, steps: s.steps })) } } };
+  try { fs.writeFileSync(APPLY_OUT + '.tmp', JSON.stringify(out, null, 2)); fs.renameSync(APPLY_OUT + '.tmp', APPLY_OUT); } catch (e) { dlog('apply: ' + e.message); }
+  dlog('apply.json: zmienione [' + changed.join(',') + '], uwag: ' + r.bad.length); applyBusy = false;
+}
+function runPs(file, args) {
+  return new Promise(res => execFile('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', PS(file), ...args],
+    { timeout: 15000, windowsHide: true }, (e, out) => res((out || '').trim())));
+}
+function applyIcons() { if (CAPS.icons && !SHELL) runPs('attach.ps1', ['-Icons', cfg.enabled && cfg.hideIcons ? 'hide' : 'show']); }
+
+/* ---------- pasek zadan Windows ---------- */
+function startTaskbarDaemon() {
+  if (tbDaemon) return;
+  // Daemon startuje jako osobne zadanie, poza drzewem procesow SynDesk: gdy SynDesk padnie, sam przywroci pasek.
+  try { fs.mkdirSync(DATA, { recursive: true }); fs.rmSync(path.join(DATA, 'taskbar.off'), { force: true }); fs.writeFileSync(path.join(DATA, 'syndesk.pid'), String(process.pid)); } catch {}
+  tbDaemon = { task: true, t: Date.now() }; runDaemon();
+}
+// Bez zadania w Harmonogramie (nowy uzytkownik, kopia testowa) demona odpala wscript: wychodzi poza drzewo i "job" procesow SynDeska,
+// wiec po awarii programu dalej zyje i oddaje pasek.
+function runDaemon() {
+  const direct = () => { try { const c = spawn('wscript.exe', [PS('SynDesk taskbar.vbs'), DATA, String(process.pid)], { detached: true, stdio: 'ignore' }); c.on('error', e => dlog('demon paska: ' + e.message)); c.unref(); } catch (e) { dlog('demon paska: ' + e.message); } };
+  if (app.isPackaged || process.env.SYNDESK_DATA) { direct(); return; }
+  execFile('schtasks.exe', ['/run', '/tn', 'SynDesk taskbar'], { windowsHide: true, timeout: 8000 }, err => { if (err) { dlog('brak zadania paska, uruchamiam wprost'); direct(); } });
+}
+function stopTaskbarDaemon() {
+  const ran = !!tbDaemon || fs.existsSync(path.join(DATA, 'autohide.mem')) || fs.existsSync(path.join(DATA, 'taskbar.state'));
+  tbDaemon = null;
+  if (!ran) return;   // paska nikt nie ruszal, nie ma czego oddawac
+  try { fs.writeFileSync(path.join(DATA, 'taskbar.off'), String(Date.now())); } catch {}   // demon konczy sie sam i nie chowa paska z powrotem
+  try { const pf = path.join(DATA, 'syndesk.pid'); if (String(fs.readFileSync(pf, 'utf8')).trim() === String(process.pid)) fs.rmSync(pf, { force: true }); } catch {}
+  try { execFileSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', PS('taskbar.ps1'), '-Mode', 'restore'], { timeout: 12000, windowsHide: true }); } catch {}   // skrypt sam ponawia, gdy Explorer nie zdazy
+}
+function tbBeat() {
+  if (!cfg.enabled || !cfg.hideTaskbar || !tbDaemon) return;
+  // swiezo uruchomiony demon potrzebuje kilku sekund (kompilacja Add-Type), zanim zapisze pierwszy znak zycia
+  if (Date.now() - (tbDaemon.t || 0) < 20000) return;
+  let age = 1e9; try { age = Date.now() - fs.statSync(path.join(DATA, 'taskbar.hb')).mtimeMs; } catch {}
+  if (age > 15000) { dlog('daemon paska milczy (' + Math.round(age / 1000) + ' s): uruchamiam ponownie'); try { fs.writeFileSync(path.join(DATA, 'syndesk.pid'), String(process.pid)); } catch {} tbDaemon.t = Date.now(); runDaemon(); }
+}
+function applyTaskbar() {
+  if (!CAPS.taskbar || SHELL) return;
+  if (cfg.enabled && cfg.hideTaskbar) startTaskbarDaemon(); else stopTaskbarDaemon();
+}
+
+/* ---------- okno pulpitu ---------- */
+function deskBounds() { return screen.getPrimaryDisplay().bounds; }
+function createDesk() {
+  const b = deskBounds();
+  desk = new BrowserWindow({
+    x: b.x, y: b.y, width: b.width, height: b.height,
+    frame: false, skipTaskbar: true, focusable: false, resizable: false, movable: false,
+    minimizable: false, maximizable: false, fullscreenable: false, thickFrame: false,
+    show: false, hasShadow: false, backgroundColor: '#000000', ...MACWIN, ...(PLAT === 'linux' ? { type: 'desktop', focusable: true } : {}),   // Linux: menedzer okien trzyma okno typu "desktop" pod innymi, ale z focusable:false w ogole by go nie zarzadzal i pulpit lezalby na wierzchu
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, backgroundThrottling: false }
+  });
+  // macOS: okno typu "desktop" nie dostaje klikniec, wiec zwykle okno o jeden poziom nizej niz programy
+  if (PLAT === 'darwin') { desk.setAlwaysOnTop(true, 'normal', -1); allSpaces(desk); }
+  desk.setMenu(null); watch(desk, 'desk');
+  desk.loadFile(path.join(__dirname, 'desk.html'), { query: { sw: String(b.width), sh: String(b.height), ox: String(b.x), oy: String(b.y) } });
+  desk.once('ready-to-show', () => { desk.setBounds(deskBounds()); if (cfg.enabled) desk.showInactive(); applyIcons(); pinDesk(); });
+  desk.on('show', () => setTimeout(pinDesk, 60));
+  desk.on('minimize', () => { if (cfg.enabled) setTimeout(() => desk && !desk.isDestroyed() && desk.showInactive(), 50); });
+  desk.on('closed', () => { desk = null; });
+  desk.webContents.on('unresponsive', () => { dlog('desk unresponsive'); setTimeout(() => { try { if (desk && !desk.isDestroyed()) desk.webContents.reloadIgnoringCache(); } catch {} }, 4000); });
+  desk.webContents.on('render-process-gone', (_e, d) => { dlog('desk renderer gone ' + (d && d.reason)); setTimeout(() => { try { if (desk && !desk.isDestroyed()) desk.webContents.reload(); } catch {} }, 1000); });
+}
+function deskHwnd() { try { return String(desk.getNativeWindowHandle().readBigUInt64LE(0)); } catch { return ''; } }
+let sleepy = false, sleepWhy = '';
+function setSleepy(v, why) {
+  if (v) sleepWhy = why; if (v === sleepy) return; sleepy = v; setTimeout(isleEnv, v ? 0 : 400); dlog('sleepy ' + v + ' ' + why);
+  for (const w of [desk, panel, top]) if (w && !w.isDestroyed()) { try { w.webContents.setBackgroundThrottling(v); if (v) w.webContents.send('sleepy', true); else w.webContents.send('sleepy', false); } catch {} }
+  if (v) { closePanel(true); closeTop(true); if (conWin && !conWin.isDestroyed()) conWin.destroy(); stopMedia(); trimMem(); }
+  else { startMedia(); refreshWins(); for (const w of [desk, panel, top]) if (w && !w.isDestroyed()) { try { w.webContents.invalidate(); } catch {} } }
+}
+function trimMem() {
+  try { for (const w of [desk, panel, top, settings]) if (w && !w.isDestroyed()) w.webContents.session.clearCache().catch(() => {}); } catch {}
+  if (!W) return;
+  try {
+    const k = W.koffi, k32 = k.load('kernel32.dll'), ps = k.load('psapi.dll');
+    const open = k32.func('__stdcall', 'OpenProcess', 'intptr', ['uint32', 'bool', 'uint32']), close = k32.func('__stdcall', 'CloseHandle', 'bool', ['intptr']), empty = ps.func('__stdcall', 'EmptyWorkingSet', 'bool', ['intptr']);
+    const pids = app.getAppMetrics().map(m => m.pid).concat([sysProc && sysProc.pid].filter(Boolean));
+    for (const pid of pids) { const h = open(0x0500 | 0x0100, false, pid); if (h) { empty(h); close(h); } }
+  } catch (e) { dlog('trim ' + e); }
+}
+function pinDesk() {
+  if (sleepy) return;
+  if (!cfg.enabled || !desk || desk.isDestroyed()) return; const h = hwndOf(desk); if (!h) return; subclassDesk(h);
+  if (NAT) return;
+  if (!W) { sysReq('pin ' + h, 3000); return; }
+  try {
+    const ex = W.getL(h, -20), want = ex | 0x80 | 0x08000000; if (want !== ex) W.setL(h, -20, want);
+    if (W.iconic(h) || !W.visible(h)) W.show(h, 4);
+    W.pos(h, 1, 0, 0, 0, 0, 0x0013);
+    const pm = W.find('Progman', null); if (pm) W.pos(pm, 1, 0, 0, 0, 0, 0x0013);
+  } catch (e) { dlog('pin ' + e); }
+}
+setInterval(pinDesk, 2500);
+function applyEnabled() {
+  if (desk) { if (cfg.enabled) desk.showInactive(); else desk.hide(); }
+  if (!cfg.enabled) closePanel();
+  applyIcons(); applyTaskbar();
+}
+
+/* ---------- panel boczny, gorny pasek, konsola: okna ukryte gdy zamkniete (zero kosztu), tresc wsuwa sie CSS-em ---------- */
+const TOP_W = 920, TOP_H = 520;
+let top = null, topOpen = false, topLeave = 0, topGrace = 0, conWin = null;
+const PANEL_ZONE = 470, panelTimer = new LeaveTimer(); let topPop = false, topLock = 0, topKey = false;
+const dwell = { l: 0, t: 0 }; let guardBusy = false, edgeCool = 0;
+function overlay(file, bounds) {
+  const w = new BrowserWindow({
+    ...bounds, ...MACWIN, frame: false, transparent: true, backgroundColor: '#00000000', hasShadow: false, thickFrame: false,
+    skipTaskbar: true, resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false,
+    alwaysOnTop: true, show: false,
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, backgroundThrottling: false }
+  });
+  w.setAlwaysOnTop(true, 'screen-saver'); allSpaces(w); w.setMenu(null); watch(w, file);
+  w.loadFile(path.join(__dirname, file), { query: { sw: String(bounds.sw), sh: String(bounds.sh), ox: String(bounds.x), oy: String(bounds.y) } });
+  return w;
+}
+// zmiana rozdzielczosci, skali albo monitora: kazde okno zna rozmiar ekranu z adresu (szklo jest wycinkiem tapety), wiec dostaje nowe wymiary i wczytuje sie od nowa
+let relayT = null, lastGeo = ''; const geoKey = () => { const b = deskBounds(); return [b.x, b.y, b.width, b.height, topY()].join(); };
+function relayout() {
+  if (restored || geoKey() === lastGeo) return; lastGeo = geoKey(); const b = deskBounds(), q = (w, r, file) => { if (!w || w.isDestroyed()) return; w.setBounds({ x: r.x, y: r.y, width: r.width, height: r.height }); w.loadFile(path.join(__dirname, file), { query: { sw: String(b.width), sh: String(b.height), ox: String(r.x), oy: String(r.y) } }); };
+  dlog('ekran: ' + lastGeo); closePanel(true); closeTop(true);
+  q(desk, b, 'desk.html'); q(panel, { x: b.x, y: topY(), width: PANEL_W, height: b.y + b.height - topY() }, 'panel.html'); q(top, { x: b.x + Math.round((b.width - TOP_W) / 2), y: topY(), width: TOP_W, height: TOP_H }, 'topbar.html');
+  if (isle && !isle.isDestroyed()) { isle.destroy(); setTimeout(() => { isleKey = ''; isleSend(); }, 300); }
+  setTimeout(pinDesk, 300);
+}
+// macOS: pasek menu (i wyciecie na kamere) zaslania gore ekranu, wiec panel, pasek i wyspa zaczynaja sie pod nim
+function topY() { const d = screen.getPrimaryDisplay(); return PLAT === 'darwin' ? Math.max(d.bounds.y, d.workArea.y) : d.bounds.y; }
+// macOS: prostokatne okna, ktore przyjmuja pierwsze klikniecie i moga lezec pod paskiem menu
+const MACWIN = PLAT === 'darwin' ? { roundedCorners: false, enableLargerThanScreen: true, acceptFirstMouse: true, hiddenInMissionControl: true } : {};
+function allSpaces(w) { if (PLAT === 'darwin') try { w.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: false, skipTransformProcessType: true }); } catch (e) { dlog('przestrzenie: ' + e.message); } }
+function createPanel() {
+  const b = deskBounds();
+  panel = overlay('panel.html', { x: b.x, y: topY(), width: PANEL_W, height: b.y + b.height - topY(), sw: b.width, sh: b.height });
+  panel.on('blur', () => { if (Date.now() > panelLock) closePanel(); });
+  panel.on('closed', () => { panel = null; });
+  const tx = b.x + Math.round((b.width - TOP_W) / 2);
+  top = overlay('topbar.html', { x: tx, y: topY(), width: TOP_W, height: TOP_H, sw: b.width, sh: b.height });
+  top.on('blur', () => { if (topOpen && (topPop || topKey) && Date.now() > topLock) closeTop(); });
+  top.on('closed', () => { top = null; });
+}
+/* szkło pod panelem: gdy pod spodem jest inna aplikacja, panel bierze jej obraz zamiast tapety */
+let capBusy = null, capAt = 0;
+function fgIsDesk() {
+  if (!W) return true; const h = W.fg(); if (!h) return true; const c = wClass(h);
+  if (/^(Progman|WorkerW|Shell_TrayWnd)$/.test(c)) return true;
+  return [desk, panel, top, isle].some(w => w && !w.isDestroyed() && hwndOf(w) === h);
+}
+function captureUnder() {
+  if (!CAPS.glassApp) return Promise.resolve('wall');
+  if (!cfg.ui.glassApp) return Promise.resolve(null);
+  if (fgIsDesk()) return Promise.resolve('wall');
+  if (capBusy && Date.now() - capAt < 1500) return capBusy;
+  capAt = Date.now();
+  capBusy = desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 960, height: 540 } })
+    .then(src => { const d = screen.getPrimaryDisplay(); const s0 = src.find(x => x.display_id === String(d.id)) || src[0]; return s0 ? s0.thumbnail.toJPEG(82) : null; })
+    .then(buf => buf ? 'data:image/jpeg;base64,' + buf.toString('base64') : null).catch(() => null);
+  return capBusy;
+}
+function sendGlass(w, src) { if (w && !w.isDestroyed() && src) w.webContents.send('panel', 'glass:' + src); }
+function prepPanel() { if (panel && !panel.isDestroyed() && !panelOpen) { panel.webContents.send('panel', 'prep'); captureUnder().then(s => sendGlass(panel, s)); } }
+function prepTop() { if (top && !top.isDestroyed() && !topOpen) captureUnder().then(s => sendGlass(top, s)); }
+let prevFg = 0;
+async function openPanel() {
+  if (!panel || panel.isDestroyed() || panelOpen || !cfg.enabled) return;
+  closeTop(true);
+  panelOpen = true; panelLock = Date.now() + 500; panelTimer.reset();
+  const cap = captureUnder(); const quick = await Promise.race([cap, new Promise(r => setTimeout(() => r(undefined), 120))]);
+  if (!panelOpen) return;
+  if (quick) sendGlass(panel, quick); else cap.then(s => sendGlass(panel, s));
+  panel.show(); panel.focus();
+  panel.webContents.send('panel', 'open');
+  refreshWins();
+}
+function closePanel(now) {
+  if (!panel || panel.isDestroyed() || !panelOpen) return;
+  panelOpen = false; edgeArmed = false;
+  panel.webContents.send('panel', 'close');
+  const d = now ? 0 : Math.round((cfg.anim.panel.dur || 260) * 0.7) + 20;
+  if (!d) panel.hide(); else setTimeout(() => { if (!panelOpen && panel && !panel.isDestroyed()) panel.hide(); }, d);
+}
+function togglePanel() { panelOpen ? closePanel() : openPanel(); }
+// klik w pusty pulpit: chowa pasek z okienkami, panel i okienka Windows (menu Start, szybkie ustawienia), ktorych pulpit bez fokusu sam nie zamyka
+function deskDown() {
+  if (Date.now() > topLock) closeTop();
+  if (panelOpen && Date.now() > panelLock) closePanel();
+  if (!W) return;
+  try {
+    const c = wClass(W.fg()); if (!FLYOUT.test(c)) return;
+    // samo SetForegroundWindow z procesu bez fokusu Windows odrzuca; jak w nativeActivate: AttachThreadInput + Alt, a na koniec Esc do okienka
+    const pm = W.find('Progman', null); if (pm) nativeActivate(pm);
+    const left = wClass(W.fg());
+    if (FLYOUT.test(left)) { W.key(0x1B, 0, 0, 0); W.key(0x1B, 0, 2, 0); }
+    setTimeout(() => { try { dlog(`flyout ${c} -> ${wClass(W.fg())}`); } catch {} }, 300);
+  } catch (e) { dlog('flyout ' + e); }
+}
+const FLYOUT = /^(ControlCenterWindow|Windows\.UI\.Core\.CoreWindow|XamlExplorerHostIslandWindow|NotifyIconOverflowWindow|TopLevelWindowForOverflowXamlIsland)$/;
+function openTop(byKey) {
+  if (!top || top.isDestroyed() || topOpen || !cfg.enabled) return;
+  closePanel();
+  topOpen = true; isleEnv(); topPop = false; topLeave = 0; topBottom = 60; topGrace = Date.now() + 1200; topKey = !!byKey; topLock = Date.now() + (byKey ? 700 : 300);
+  if (W) { W.aks(1); W.aks(2); }   // zeruje pamiec wcisniec sprzed otwarcia
+  captureUnder().then(s => sendGlass(top, s));
+  if (byKey) { top.show(); top.focus(); } else top.showInactive();   // skrotem: z fokusem, zeby dzialal Esc; po najechaniu: bez kradziezy fokusu
+  top.webContents.send('panel', 'open');
+}
+function closeTop(now) {
+  if (!top || top.isDestroyed() || !topOpen) return;
+  topOpen = false; topPop = false; topKey = false; setTimeout(isleEnv, 350);
+  top.webContents.send('panel', 'close');
+  setTimeout(() => { if (!topOpen && top && !top.isDestroyed()) top.hide(); }, now ? 20 : Math.round((cfg.anim.top.dur || 260) * 0.7) + 30);
+}
+function toggleTop() { topOpen ? closeTop() : openTop(true); }
+// przypadkowemu wyskoczeniu zapobiegaja: zwloka (dwell), wcisniety przycisk myszy (przeciaganie okna), pelny ekran (gra, film), blokada po zamknieciu
+async function edgeConfirm(which) {
+  if (guardBusy) return; guardBusy = true;
+  try {
+    let down = false, full = false;
+    if (W) { full = fgIsFull(); const g = await sysReq('guard', 300); down = !!(g && g.down); }
+    else { const g = await sysReq('guard', 700); down = !!(g && g.down); full = !!(g && g.full); }
+    if (down || full) { dlog(`edge blocked down=${down} full=${full} fg=${W ? wClass(W.fg()) : ''}`); edgeCool = Date.now() + 1500; return; }
+    const p = screen.getCursorScreenPoint(), b = deskBounds();
+    if (which === 'l' && p.x <= b.x + 1) { edgeArmed = false; openPanel(); }
+    if (which === 't' && p.y <= b.y + 1) openTop();
+  } finally { guardBusy = false; }
+}
+function edgePoll() {
+  setInterval(() => {
+    if (!cfg.enabled || sleepy) return;
+    if (!cfg.edgeOpen && !panelOpen && !topOpen) return;
+    const p = screen.getCursorScreenPoint(), b = deskBounds(), now = Date.now(), A = cfg.anim;
+    if (cfg.edgeOpen && !panelOpen && !topOpen && now > edgeCool) {
+      const atL = p.x <= b.x && p.y > b.y + 30 && p.y < b.y + b.height - 30;
+      if (p.x > b.x + 60) edgeArmed = true;
+      if (atL && !edgeArmed && !dwell.l) { dlog('edge not armed'); dwell.l = -1; }
+      if (atL && edgeArmed) { if (dwell.l < 0) dwell.l = 0; if (!dwell.l) { dwell.l = now; prepPanel(); } else if (now - dwell.l >= Math.max(0, A.panel.delay)) { dwell.l = 0; edgeConfirm('l'); } } else dwell.l = 0;
+      const atT = p.y <= b.y && p.x >= b.x + b.width * 0.3 && p.x <= b.x + b.width * 0.7;
+      if (atT) { if (!dwell.t) { dwell.t = now; prepTop(); } else if (now - dwell.t >= Math.max(0, A.top.delay)) { dwell.t = 0; edgeConfirm('t'); } } else dwell.t = 0;
+    } else { dwell.l = 0; dwell.t = 0; }
+    // panel zamyka sie tylko po zjechaniu w PRAWO; o wyjatkach (wpisany tekst, otwarty formularz) decyduje sam panel
+    if (panelOpen && panel && !panel.isDestroyed() && panelTimer.update(inPanelZone(p, b, PANEL_ZONE), now, now > panelLock ? A.panel.close : 0)) panel.webContents.send('panel', 'leave');
+    // klik poza oknem paska: lapany takze wtedy, gdy pasek nigdy nie dostal fokusu
+    if (topOpen && W && top && !top.isDestroyed()) { const hit = (W.aks(1) | W.aks(2)) & 0x8001; if (hit && now > topLock && !inRect(p, top.getBounds())) { closeTop(); return; } }
+    if (topOpen && now > topGrace && A.top.close > 0) {
+      const tb = top.getBounds(), wait = topPop ? Math.max(4000, A.top.close) : A.top.close;   // otwarte okienko czeka na klik lub Esc, ale samo tez nie zostanie na zawsze
+      const out = p.y > tb.y + (topBottom || 60) || p.y < b.y - 40 || p.x < tb.x - 30 || p.x > tb.x + tb.width + 30;
+      if (!out) topKey = false;   // otwarty skrotem czeka, az mysz na niego wejdzie; bez tego znikal po 1,7 s, zanim ktokolwiek zdazyl po niego siegnac
+      if (out && !topKey) { if (!topLeave) topLeave = now; if (now - topLeave > wait) { topLeave = 0; closeTop(); } } else topLeave = 0;
+    }
+  }, 40);
+}
+let topBottom = 60;
+function createConsole() {
+  if (conWin && !conWin.isDestroyed()) return conWin;
+  const b = deskBounds();
+  conWin = new BrowserWindow({
+    x: b.x + Math.round(b.width * 0.04), y: b.y + Math.round(b.height * 0.06), width: Math.round(b.width * 0.92), height: Math.round(b.height * 0.86),
+    frame: false, transparent: true, backgroundColor: '#00000000', hasShadow: false, skipTaskbar: true, resizable: false, show: false, thickFrame: false,
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true }
+  });
+  conWin.setMenu(null); watch(conWin, 'console');
+  conWin.loadFile(path.join(__dirname, 'console.html'), { query: { sw: String(b.width), sh: String(b.height), ox: String(b.x + Math.round(b.width * 0.04)), oy: String(b.y + Math.round(b.height * 0.06)) } });
+  conWin.on('closed', () => { conWin = null; });
+  return conWin;
+}
+function toggleConsole() {
+  const w = createConsole();
+  if (w.isVisible()) { w.webContents.send('panel', 'close'); setTimeout(() => !w.isDestroyed() && w.destroy(), 220); }
+  else { const go = () => { w.show(); nativeActivate(hwndOf(w)); w.focus(); w.webContents.send('panel', 'open'); }; if (w.webContents.isLoading()) w.webContents.once('did-finish-load', go); else go(); }
+}
+// polecenia konsoli: kazde w osobnym ukrytym PowerShellu, katalog sledzimy sami
+function runConsole(cmd, cwd) {
+  return new Promise(res => {
+    const MARK = '<<SD_CWD>>';
+    const script = NAT ? `cd -- '${String(cwd).replace(/'/g, "'\\''")}' || exit 1\n${cmd}\nprintf '%s%s\\n' '${MARK}' "$PWD"` : `$ErrorActionPreference='Continue'; [Console]::OutputEncoding=[Text.Encoding]::UTF8; Set-Location -LiteralPath '${String(cwd).replace(/'/g, "''")}'; ${cmd}\nWrite-Output "${MARK}$((Get-Location).Path)"`;
+    const ps = NAT ? spawn('/bin/sh', ['-c', script], { stdio: ['ignore', 'pipe', 'pipe'], env: NAT.env() }) : spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script], { windowsHide: true });
+    let out = '', killed = false;
+    const to = setTimeout(() => { killed = true; ps.kill(); }, 60000);
+    ps.stdout.on('data', d => { out += d.toString('utf8'); }); ps.stderr.on('data', d => { out += d.toString('utf8'); });
+    ps.on('close', () => {
+      clearTimeout(to);
+      let ncwd = cwd; const i = out.lastIndexOf(MARK);
+      if (i >= 0) { const rest = out.slice(i + MARK.length), e = rest.search(/\r?\n|$/); ncwd = rest.slice(0, e).trim() || cwd; out = out.slice(0, i) + rest.slice(e).replace(/^\r?\n/, ''); }   // stderr potrafi dojsc po znaczniku
+      res({ out: out.replace(/\s+$/, '') + (killed ? '\n' + tl('[przerwano po 60 s]', '[stopped after 60 s]') : ''), cwd: ncwd });
+    });
+  });
+}
+
+/* ---------- rynki (Stooq + CoinGecko), cache 10 min ---------- */
+const MK_CAT = [
+  { id: 'btc', n: 'BTC', cg: 'bitcoin', cur: '$' }, { id: 'eth', n: 'ETH', cg: 'ethereum', cur: '$' }, { id: 'sol', n: 'SOL', cg: 'solana', cur: '$' },
+  { id: '^spx', n: 'S&P 500', y: '^GSPC' }, { id: '^ndq', n: 'Nasdaq', y: '^IXIC' }, { id: 'wig20', n: 'WIG20', y: 'WIG20.WA' }, { id: 'dax', n: 'DAX', y: '^GDAXI' },
+  { id: 'xauusd', n: 'Złoto', y: 'GC=F', cur: '$' }, { id: 'silver', n: 'Srebro', y: 'SI=F', cur: '$' }, { id: 'oil', n: 'Ropa', y: 'CL=F', cur: '$' },
+  { id: 'eurpln', n: 'EUR/PLN', y: 'EURPLN=X' }, { id: 'usdpln', n: 'USD/PLN', y: 'PLN=X' }, { id: 'eurusd', n: 'EUR/USD', y: 'EURUSD=X' },
+  { id: 'nvda', n: 'Nvidia', y: 'NVDA', cur: '$' }, { id: 'aapl', n: 'Apple', y: 'AAPL', cur: '$' }, { id: 'tsla', n: 'Tesla', y: 'TSLA', cur: '$' }, { id: 'msft', n: 'Microsoft', y: 'MSFT', cur: '$' }
+];
+const mkDef = id => MK_CAT.find(m => m.id === id) || (String(id).startsWith('y:') ? { id, n: String(id).slice(2).toUpperCase(), y: String(id).slice(2).toUpperCase() } : null);
+const mkCache = new Map();
+async function fetchText(u) { const r = await fetch(u, { headers: { 'user-agent': 'Mozilla/5.0 SynDesk' }, signal: AbortSignal.timeout(12000) }); if (!r.ok) throw new Error(r.status); return r.text(); }
+async function mkOne(m) {
+  const c = mkCache.get(m.id); if (c && Date.now() - c.t < 600000) return c.v;
+  try {
+    let pts = [], cur = m.cur || '';
+    if (m.cg) { const j = JSON.parse(await fetchText(`https://api.coingecko.com/api/v3/coins/${m.cg}/market_chart?vs_currency=usd&days=7`)); pts = j.prices.filter((_, i) => i % 6 === 0).map(x => x[1]); }
+    else {
+      const j = JSON.parse(await fetchText(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(m.y)}?range=1mo&interval=1d`));
+      const r = j.chart.result[0]; pts = (r.indicators.quote[0].close || []).filter(x => x != null && isFinite(x));
+      if (r.meta && r.meta.regularMarketPrice) pts.push(r.meta.regularMarketPrice);
+      if (!m.cur && r.meta && r.meta.currency === 'USD' && !/=X$/.test(m.y)) cur = '$';
+    }
+    if (pts.length < 3) return c ? c.v : null;
+    const last = pts[pts.length - 1], prev = pts[Math.max(0, pts.length - 2)], first = pts[0];
+    const v = { id: m.id, n: m.n, cur, last, chg: (last - prev) / prev * 100, rng: (last - first) / first * 100, pts };
+    mkCache.set(m.id, { t: Date.now(), v }); return v;
+  } catch { return c ? c.v : null; }
+}
+
+const MK_RANGES = { '1d': ['1d', '5m'], '5d': ['5d', '15m'], '1m': ['1mo', '1d'], '6m': ['6mo', '1d'], '1y': ['1y', '1d'], '5y': ['5y', '1wk'] };
+const mkHCache = new Map();
+async function mkHist(id, rng) {
+  const m = mkDef(id), R = MK_RANGES[rng] || MK_RANGES['1m']; if (!m) return null;
+  const key = id + '|' + rng, c = mkHCache.get(key); if (c && Date.now() - c.t < 300000) return c.v;
+  try {
+    const sym = m.y || (m.n + '-USD');
+    const j = JSON.parse(await fetchText(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}?range=${R[0]}&interval=${R[1]}`));
+    let r = j.chart.result[0], ts = r.timestamp || [], cl = r.indicators.quote[0].close || [], pts = [];
+    for (let i = 0; i < ts.length; i++) if (cl[i] != null && isFinite(cl[i])) pts.push([ts[i] * 1000, cl[i]]);
+    if (pts.length < 2 && rng === '1d') {
+      // rynek zamkniety (weekend, kontrakty): bierzemy ostatnie 24 h z danych 5-dniowych
+      const j5 = JSON.parse(await fetchText(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}?range=5d&interval=15m`));
+      r = j5.chart.result[0]; ts = r.timestamp || []; cl = r.indicators.quote[0].close || []; const all = [];
+      for (let i = 0; i < ts.length; i++) if (cl[i] != null && isFinite(cl[i])) all.push([ts[i] * 1000, cl[i]]);
+      if (all.length) { const lim = all[all.length - 1][0] - 24 * 3600 * 1000; pts = all.filter(q => q[0] >= lim); }
+    }
+    if (pts.length < 2) return c ? c.v : null;
+    const cur = m.cur || (r.meta && r.meta.currency === 'USD' && !/=X$/.test(sym) ? '$' : '');
+    const v = { id, n: m.n, cur, pts }; mkHCache.set(key, { t: Date.now(), v }); return v;
+  } catch { return c ? c.v : null; }
+}
+async function markets(ids) {
+  const want = [...new Set((ids && ids.length ? ids : cfg.markets) || [])].map(mkDef).filter(Boolean);
+  return (await Promise.all(want.map(mkOne))).filter(Boolean);
+}
+
+/* ---------- skroty / automatyzacje uzytkownika ---------- */
+async function runShortcut(sc) {
+  const steps = (sc.steps || '').split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+  for (const st of steps) {
+    const m = st.match(/^(url|open|app|cmd|wait)\s+(.*)$/i); const kind = m ? m[1].toLowerCase() : (/^https?:\/\//i.test(st) ? 'url' : 'open'); const arg = m ? m[2] : st;
+    if (kind === 'url') await shell.openExternal(/^[a-z]+:\/\//i.test(arg) ? arg : 'https://' + arg);
+    else if (kind === 'open') await shell.openPath(arg.replace(/^"|"$/g, ''));
+    else if (kind === 'app') { const a = apps.find(x => fold(x.n) === fold(arg)) || apps.find(x => fold(x.n).includes(fold(arg))); if (a) launchApp(a.appId); }
+    else if (kind === 'cmd' && NAT) { const c = spawn('/bin/sh', ['-c', arg], { detached: true, stdio: 'ignore', cwd: os.homedir(), env: NAT.env() }); c.on('error', e => dlog('cmd: ' + e.message)); c.unref(); }
+    else if (kind === 'cmd') spawn('powershell.exe', ['-NoProfile', '-WindowStyle', 'Hidden', '-Command', arg], { windowsHide: true, detached: true, stdio: 'ignore' }).unref();
+    else if (kind === 'wait') await new Promise(r => setTimeout(r, Math.min(60, parseFloat(arg) || 1) * 1000));
+  }
+}
+async function openClaude() {
+  if (findClaude()) return;
+  await refreshWins(); if (findClaude()) return;
+  const a = apps.find(x => fold(x.n) === 'claude'); if (a) launchApp(a.appId);
+}
+function findClaude() {
+  const w = wins.find(x => /claude/i.test(PB.basename(x.exe || '')) || /Claude/.test(x.title));
+  if (w) { nativeActivate(w.h); return true; }
+  return false;
+}
+async function openSpotify() {
+  await refreshWins();
+  const w = wins.find(x => /spotify/i.test(PB.basename(x.exe || '')));
+  if (w) { nativeActivate(w.h); return; }
+  const a = apps.find(x => /spotify/i.test(x.appId) || fold(x.n) === 'spotify'); if (a) launchApp(a.appId); else shell.openExternal('spotify:');
+}
+/* ---------- obciazenie ---------- */
+let cpuPrev2 = null;
+async function perf(wantGpu) {
+  let idle = 0, tot = 0; for (const c of os.cpus()) { for (const k in c.times) tot += c.times[k]; idle += c.times.idle; }
+  let cpu = 0; if (cpuPrev2 && tot > cpuPrev2.t) cpu = Math.round(100 * (1 - (idle - cpuPrev2.i) / (tot - cpuPrev2.t))); cpuPrev2 = { i: idle, t: tot };
+  const out = { cpu, ram: Math.round(100 * (1 - os.freemem() / os.totalmem())) };
+  try { const s = await fs.promises.statfs(os.homedir()); out.disk = Math.round(100 * (1 - s.bavail / s.blocks)); } catch {}
+  if (wantGpu) { const g = await sysReq('gpu', 4000); out.gpu = g && g.gpu != null ? g.gpu : 0; }
+  return out;
+}
+
+/* ---------- telefon: Lacze z telefonem (Phone Link), bez kabla ---------- */
+const phonePs = (args, ms) => new Promise(res => execFile('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', PS('phone.ps1'), ...args],
+  { timeout: ms || 15000, windowsHide: true, env: { ...process.env, SYN_NEW: args[2] || '' } }, (e, out) => { try { res(JSON.parse(String(out).trim().split(/\r?\n/).pop())); } catch { res(null); } }));
+let phoneCache = { t: 0, v: null };
+async function phoneStatus() { if (!CAPS.phone) return { run: false, open: false }; if (Date.now() - phoneCache.t < 8000 && phoneCache.v) return phoneCache.v; const v = await phonePs(['status'], 8000) || { run: false, open: false }; phoneCache = { t: Date.now(), v }; return v; }
+const PH_TAB = { sms: 'MessagingNodeAutomationId', photos: 'MediaNodeAutomationId', apps: 'AppsNodeAutomationId', calls: 'CallingNodeAutomationId' };
+async function trayApps() {
+  const raw = await sysReq('bg', 6000); const out = []; const seen = new Set();
+  for (const p of Array.isArray(raw) ? raw : []) {
+    const k = fold(p.n); const a = apps.find(x => fold(x.n) === k) || apps.find(x => k.length > 3 && fold(x.n).startsWith(k));
+    if (a && !seen.has(a.appId)) { seen.add(a.appId); out.push({ type: 'app', key: 'app:' + a.appId, name: a.n, appId: a.appId, path: p.p }); }
+  }
+  return out.slice(0, 14);
+}
+
+/* ---------- ustawienia ---------- */
+let helpWin = null;
+function openHelp() {
+  if (helpWin && !helpWin.isDestroyed()) { helpWin.close(); return; }
+  closePanel(); closeTop();
+  const b = deskBounds(), w = Math.min(760, b.width - 40), h = Math.min(640, b.height - 40);
+  helpWin = new BrowserWindow({ x: b.x + Math.round((b.width - w) / 2), y: b.y + Math.round((b.height - h) / 2), width: w, height: h, frame: false, transparent: true, backgroundColor: '#00000000', hasShadow: false, thickFrame: false, skipTaskbar: true, resizable: false, alwaysOnTop: true, show: false,
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true } });
+  helpWin.setMenu(null); watch(helpWin, 'help'); helpWin.loadFile(path.join(__dirname, 'help.html'));
+  helpWin.once('ready-to-show', () => { if (!helpWin || helpWin.isDestroyed()) return; helpWin.show(); helpWin.focus(); const t = Date.now(); helpWin.on('blur', () => { if (Date.now() - t > 300 && helpWin && !helpWin.isDestroyed()) helpWin.close(); }); });
+  helpWin.on('closed', () => { helpWin = null; });
+}
+
+/* ---------- skroty klawiszowe ---------- */
+const KEY_FN = { panel: togglePanel, top: toggleTop, settings: () => openSettings(), toggle: () => setCfg({ enabled: !cfg.enabled }), wall: () => nextWall(1), console: toggleConsole, edge: () => setCfg({ edgeOpen: !cfg.edgeOpen }), help: openHelp };
+let keyFail = {}, recT = null, recOn = false;
+function registerKeys() {
+  globalShortcut.unregisterAll(); keyFail = {}; if (recOn) return;
+  for (const [id, fn] of Object.entries(KEY_FN)) { const a = cfg.keys[id]; if (!a) continue; let ok = false; try { ok = globalShortcut.register(a, fn); } catch {} if (!ok) { keyFail[id] = true; dlog('skrot zajety: ' + id + ' ' + a); } }
+}
+// na czas wciskania nowego skrotu stare sa zwolnione; wracaja same po 15 s, gdyby okno padlo w trakcie
+function recordKeys(on) { clearTimeout(recT); recOn = !!on; registerKeys(); if (recOn) recT = setTimeout(() => recordKeys(false), 15000); }
+function setKey(id, accel) {
+  if (!KEY_FN[id]) return { ok: false, err: 'key' };
+  if (accel === '') { setCfg({ keys: { [id]: '' } }); return { ok: true, accel: '' }; }
+  const r = HK.check(accel, cfg.keys, id); if (!r.ok) return r;
+  recordKeys(false);
+  if (cfg.keys[id] !== r.accel) { let free = false; try { free = globalShortcut.register(r.accel, () => {}); } catch {} if (free) globalShortcut.unregister(r.accel); if (!free) return { ok: false, err: 'busy' }; }
+  setCfg({ keys: { [id]: r.accel } }); return { ok: true, accel: r.accel };
+}
+
+/* ---------- ikony skrotow: wlasne pliki trzymam jako male PNG w folderze danych ---------- */
+const ICONS = path.join(DATA, 'icons');
+async function iconFromFile(f) {
+  let img; if (/\.(exe|lnk)$/i.test(f)) { let p = f; if (/\.lnk$/i.test(f)) { try { const l = shell.readShortcutLink(f); p = (l.icon && fs.existsSync(l.icon) ? l.icon : l.target) || f; } catch {} } img = /\.ico$/i.test(p) ? nativeImage.createFromPath(p) : await app.getFileIcon(p, { size: 'large' }); }
+  else img = nativeImage.createFromPath(f);
+  if (!img || img.isEmpty()) { const png = icoPng(f); img = png ? nativeImage.createFromBuffer(png) : null; }
+  if (!img || img.isEmpty()) return null;
+  const s = img.getSize(), m = Math.max(s.width, s.height); if (m > 128) img = img.resize(s.width >= s.height ? { width: 128, quality: 'best' } : { height: 128, quality: 'best' });
+  fs.mkdirSync(ICONS, { recursive: true }); const n = 'i' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5) + '.png'; fs.writeFileSync(path.join(ICONS, n), img.toPNG()); return n;
+}
+// .ico z PNG w srodku: wyjmuje najwiekszy obraz sam, gdy system go nie odczyta
+function icoPng(f) {
+  try { const b = fs.readFileSync(f); if (b.readUInt32LE(0) !== 0x00010000) return null; let best = null;
+    for (let i = 0, n = b.readUInt16LE(4); i < n; i++) { const o = 6 + i * 16, w = b[o] || 256, len = b.readUInt32LE(o + 8), at = b.readUInt32LE(o + 12); if (b.readUInt32BE(at) === 0x89504e47 && (!best || w > best.w)) best = { w, d: b.subarray(at, at + len) }; }
+    return best && best.d; } catch { return null; }
+}
+async function pickIcon(from) {
+  const parent = from === 'settings' && settings && !settings.isDestroyed() ? settings : from === 'panel' && panel && !panel.isDestroyed() ? panel : null;
+  const o = { title: tl('Wybierz ikonę', 'Choose an icon'), properties: ['openFile'], filters: [{ name: tl('Obrazy i ikony', 'Images and icons'), extensions: ['png', 'ico', 'jpg', 'jpeg', 'webp', 'bmp'] }, { name: tl('Program (weź jego ikonę)', 'Program (use its icon)'), extensions: ['exe', 'lnk'] }] };
+  panelLock = Date.now() + 180000; let r; try { r = await (parent ? dialog.showOpenDialog(parent, o) : dialog.showOpenDialog(o)); } finally { panelLock = Date.now() + 800; }
+  if (r.canceled || !r.filePaths.length) return { cancel: true };
+  const f = await iconFromFile(r.filePaths[0]).catch(e => { dlog('ikona: ' + e.message); return null; }); return f ? { f } : { err: true };
+}
+function iconFile(n) { if (!/^[\w-]+\.png$/.test(String(n))) return ''; try { return 'data:image/png;base64,' + fs.readFileSync(path.join(ICONS, n)).toString('base64'); } catch { return ''; } }
+// domyslna ikona skrotu: program z pierwszego kroku "app"
+function stepApp(steps) { const m = /^\s*app\s+(.+)$/im.exec(steps || ''); if (!m) return null; const q = fold(m[1].trim()); return apps.find(x => fold(x.n) === q) || apps.find(x => fold(x.n).includes(q)) || null; }
+
+/* ---------- wlasne presety (osobny plik, zeby przywracanie kopii ustawien ich nie kasowalo) ---------- */
+const UP_FILE = path.join(DATA, 'presets.json'), UP_KEYS = ['layout', 'ui', 'anim', 'dim', 'blur', 'position', 'wallpaper'];
+function upRead() { try { const l = JSON.parse(fs.readFileSync(UP_FILE, 'utf8')); return Array.isArray(l) ? l.filter(x => x && x.id && x.cfg && Array.isArray(x.cfg.layout)) : []; } catch { return []; } }
+function upWrite(l) { fs.mkdirSync(DATA, { recursive: true }); fs.writeFileSync(UP_FILE + '.tmp', JSON.stringify(l)); fs.renameSync(UP_FILE + '.tmp', UP_FILE); }
+function upSave(name) {
+  name = String(name || '').trim().slice(0, 40); if (!name) return null; const l = upRead(), c = JSON.parse(JSON.stringify(Object.fromEntries(UP_KEYS.map(k => [k, cfg[k]])))), old = l.find(x => fold(x.name) === fold(name));
+  if (old) { old.cfg = c; old.ts = Date.now(); } else l.push({ id: 'u' + Date.now().toString(36), name, ts: Date.now(), cfg: c });
+  upWrite(l); const id = (old || l[l.length - 1]).id; cfg.preset = id; saveCfg(); broadcast(); return id;
+}
+function upApply(id) { const x = upRead().find(q => q.id === id); if (!x) return false; const pt = JSON.parse(JSON.stringify(x.cfg)); if (pt.wallpaper && !fs.existsSync(pt.wallpaper)) delete pt.wallpaper; snapWrite(cfg, 'Przed zmianą presetu', true); lastAutoSnap = Date.now(); setCfg({ ...pt, preset: id }); return true; }
+
+/* ---------- zaslona: odblokowanie i start razem z Windows ---------- */
+const CURTAIN_MS = 6000, CURTAIN_BOOT_MS = 20000;
+let curtainWin = null, curtainPoll = null;
+const isLockedNow = () => { try { return powerMonitor.getSystemIdleState(3600) === 'locked'; } catch { return false; } };
+const gate = new CurtainGate({
+  show() {
+    const b = deskBounds();
+    const w = curtainWin = new BrowserWindow({ x: b.x, y: b.y, width: b.width, height: b.height, frame: false, skipTaskbar: true, resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false, thickFrame: false, hasShadow: false, alwaysOnTop: true, show: false, backgroundColor: '#08080c',
+      webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, backgroundThrottling: false } });
+    w.setAlwaysOnTop(true, 'screen-saver'); w.setMenu(null); watch(w, 'curtain');
+    const lock = path.join(DATA, 'lock.png'), img = cfg.lockSync && fs.existsSync(lock) ? pathToFileURL(lock).href : wallUrl();
+    w.loadFile(path.join(__dirname, 'curtain.html'), { query: { u: img, l: cfg.lang, max: String(CURTAIN_BOOT_MS + 3000) } });
+    w.webContents.on('render-process-gone', () => gate.abort('okno zaslony padlo'));
+    w.once('ready-to-show', () => { if (curtainWin === w && gate.up && !w.isDestroyed()) { w.setBounds(deskBounds()); w.showInactive(); } });
+    clearInterval(curtainPoll); curtainPoll = setInterval(() => {
+      if (gate.poll(isLockedNow())) { dlog('zaslona: odblokowanie wykryte pytaniem'); onUnlock('poll'); }
+      if (gate.state === 'waiting' && taskbarReady()) gate.signal('taskbar');
+    }, 250);
+  },
+  hide(reason, ms, missing) {
+    dlog(`zaslona: ${reason} po ${ms} ms` + (missing.length ? ', brak: ' + missing.join() : ''));
+    clearInterval(curtainPoll); const w = curtainWin; curtainWin = null; if (!w || w.isDestroyed()) return;
+    try { w.setIgnoreMouseEvents(true); w.webContents.send('panel', 'fade'); } catch {}
+    setTimeout(() => { if (!w.isDestroyed()) w.destroy(); }, reason === 'klik' ? 120 : 420);
+  }
+});
+function taskbarReady() { if (SHELL || !cfg.enabled || !cfg.hideTaskbar) return true; try { return fs.statSync(path.join(DATA, 'taskbar.hb')).mtimeMs > T0; } catch { return false; } }
+let readyTok = 0;
+function askDesk() { if (desk && !desk.isDestroyed()) desk.webContents.send('ready?', ++readyTok); }
+function onLock() { if (CAPS.curtain && cfg.enabled && cfg.curtain !== false && !setupWin) gate.arm(); }
+function onUnlock(why) { setSleepy(false, 'unlock'); if (gate.state !== 'armed') return; dlog('odblokowanie: ' + why); pinDesk(); gate.release(['desk', 'taskbar'], CURTAIN_MS); askDesk(); }
+
+function openSettings(section) {
+  closePanel();
+  const go = () => { if (section && settings && !settings.isDestroyed()) settings.webContents.send('panel', 'goto:' + section); };
+  if (settings && !settings.isDestroyed()) { settings.show(); settings.focus(); if (settings.webContents.isLoading()) settings.webContents.once('did-finish-load', () => setTimeout(go, 400)); else go(); return; }
+  settings = new BrowserWindow({
+    width: 980, height: 760, minWidth: 820, minHeight: 600, title: 'SynDesk', backgroundColor: '#0b0b0e', autoHideMenuBar: true,
+    icon: path.join(__dirname, 'assets', 'icon.png'),
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true }
+  });
+  settings.setMenu(null); watch(settings, 'settings');
+  settings.loadFile(path.join(__dirname, 'settings.html'));
+  settings.webContents.once('did-finish-load', () => setTimeout(go, 400));
+  settings.on('closed', () => { settings = null; });
+}
+
+/* ---------- tray ---------- */
+const tl = (pl, en) => cfg.lang === 'en' ? en : pl;
+function refreshTray() {
+  if (!tray) return;
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: tl('Otwórz panel boczny', 'Open side panel') + (cfg.keys.panel ? ` (${cfg.keys.panel})` : ''), click: openPanel },
+    { label: cfg.enabled ? tl('Ukryj pulpit SynDesk (program działa dalej)', 'Hide the SynDesk desktop (keeps running)') : tl('Pokaż pulpit SynDesk', 'Show the SynDesk desktop'), click: () => setCfg({ enabled: !cfg.enabled }) },
+    { label: tl('Ustawienia…', 'Settings…'), click: () => openSettings() },
+    { label: tl('Skróty klawiszowe', 'Keyboard shortcuts'), click: openHelp },
+    { label: tl('Następna tapeta', 'Next wallpaper'), click: () => nextWall(1) },
+    { type: 'separator' },
+    { label: tl('Wyłącz SynDesk (wraca zwykły pulpit)', 'Turn SynDesk off (back to the plain desktop)'), click: () => userQuit() }
+  ]));
+  tray.setToolTip(['SynDesk', cfg.keys.panel && cfg.keys.panel + ' panel', cfg.keys.help && cfg.keys.help + tl(' skróty', ' shortcuts')].filter(Boolean).join('  ·  '));
+}
+function createTray() {
+  const img = nativeImage.createFromPath(path.join(__dirname, 'assets', 'tray.png')), ic = img.resize({ width: 16, height: 16 }); ic.addRepresentation({ scaleFactor: 2, buffer: img.resize({ width: 32, height: 32 }).toPNG() });
+  tray = new Tray(ic);
+  if (PLAT !== 'darwin') { tray.on('click', togglePanel); tray.on('double-click', () => openSettings()); }   // na macOS klik w ikone od razu otwiera jej menu, wiec panel nie moze wyskakiwac razem z nim
+  refreshTray();
+}
+
+/* ---------- pogoda i system ---------- */
+async function geo() {
+  if (cfg.city) {
+    try {
+      const j = await (await fetch(`https://geocoding-api.open-meteo.com/v1/search?count=1&language=${cfg.lang === 'en' ? 'en' : 'pl'}&name=` + encodeURIComponent(cfg.city))).json();
+      if (j.results && j.results[0]) return { lat: j.results[0].latitude, lon: j.results[0].longitude, name: j.results[0].name };
+    } catch {}
+  }
+  try {
+    const j = await (await fetch('https://ipwho.is/')).json();
+    if (j.success !== false && j.latitude) return { lat: j.latitude, lon: j.longitude, name: j.city };
+  } catch {}
+  return { lat: 52.23, lon: 21.01, name: 'Warszawa' };
+}
+async function getWeather() {
+  if (weatherCache && Date.now() - weatherCache.t < 15 * 60 * 1000) return weatherCache.v;
+  try {
+    const g = await geo();
+    const j = await (await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${g.lat}&longitude=${g.lon}&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=1`)).json();
+    const v = { temp: Math.round(j.current.temperature_2m), code: j.current.weather_code, hi: Math.round(j.daily.temperature_2m_max[0]), lo: Math.round(j.daily.temperature_2m_min[0]), city: g.name };
+    weatherCache = { t: Date.now(), v }; return v;
+  } catch { return weatherCache ? weatherCache.v : null; }
+}
+let lastCpu = os.cpus();
+function cpuLoad() {
+  const now = os.cpus(); let idle = 0, total = 0;
+  now.forEach((c, i) => {
+    const p = lastCpu[i] || c;
+    total += Object.values(c.times).reduce((a, b) => a + b, 0) - Object.values(p.times).reduce((a, b) => a + b, 0);
+    idle += c.times.idle - p.times.idle;
+  });
+  lastCpu = now; return total > 0 ? Math.round(100 * (1 - idle / total)) : 0;
+}
+function sysinfo() {
+  let diskTotal = 0, diskFree = 0;
+  try { const s = fs.statfsSync(path.parse(os.homedir()).root); diskTotal = s.blocks * s.bsize; diskFree = s.bavail * s.bsize; } catch {}
+  const c = os.cpus();
+  return { user: os.userInfo().username, host: os.hostname(), cpu: (c[0] ? c[0].model : '').replace(/\s+/g, ' ').trim(), cores: c.length, load: cpuLoad(),
+    memTotal: os.totalmem(), memUsed: os.totalmem() - os.freemem(), diskTotal, diskUsed: diskTotal - diskFree, os: NAT ? NAT.name() : `Windows ${os.release()}`, shell: NAT ? path.basename(NAT.shell) : 'PowerShell', uptime: os.uptime() };
+}
+
+/* ---------- wyszukiwanie: zrodla ---------- */
+const COMMANDS = [
+  { id: 'lock', n: 'Zablokuj komputer', en: 'Lock the computer', f: 'zablokuj komputer lock blokada' },
+  { id: 'sleep', n: 'Uśpij komputer', en: 'Sleep', f: 'uspij komputer sleep' },
+  { id: 'restart', n: 'Uruchom ponownie komputer', en: 'Restart the computer', f: 'restart uruchom ponownie komputer reboot', confirm: true },
+  { id: 'shutdown', n: 'Wyłącz komputer', en: 'Shut down the computer', f: 'wylacz komputer zamknij system shutdown', confirm: true },
+  { id: 'logoff', n: 'Wyloguj', en: 'Sign out', f: 'wyloguj logoff', confirm: true },
+  { id: 'settings', n: 'Ustawienia SynDesk', en: 'SynDesk settings', f: 'ustawienia syndesk pasek boczny konfiguracja' },
+  { id: 'toggle', n: 'Ukryj/pokaż pulpit SynDesk', en: 'Show/hide the SynDesk desktop', f: 'ukryj pokaz wylacz wlacz pulpit syndesk' },
+  { id: 'taskbar', n: 'Pokaż/ukryj pasek zadań Windows', en: 'Show/hide the Windows taskbar', f: 'pokaz ukryj pasek zadan windows taskbar' },
+  { id: 'wall', n: 'Następna tapeta', en: 'Next wallpaper', f: 'nastepna tapeta zmien tapete wallpaper' },
+  { id: 'wallfolder', n: 'Folder z tapetami', en: 'Wallpaper folder', f: 'folder tapety tapeta wallpapers' },
+  { id: 'taskmgr', n: PLAT === 'darwin' ? 'Monitor aktywności' : WIN ? 'Menedżer zadań' : 'Monitor systemu', en: 'Task manager', f: 'menedzer zadan task manager procesy' },
+  { id: 'winsettings', n: WIN ? 'Ustawienia Windows' : 'Ustawienia systemu', en: 'System settings', f: 'ustawienia windows settings' },
+  { id: 'recycle', n: 'Kosz', en: 'Bin', f: 'kosz recycle bin smieci' },
+  { id: 'reindex', n: 'Odśwież indeks plików', en: 'Refresh the file index', f: 'odswiez indeks plikow reindex' },
+  { id: 'keys', n: 'Skróty klawiszowe', en: 'Keyboard shortcuts', f: 'skroty klawiszowe klawisze sciagawka pomoc shortcuts help' }
+].filter(c => c.id !== 'taskbar' || CAPS.taskbar).map(c => ({ ...c, f: c.f + ' ' + fold(c.en), sub: 'Komenda', p: '' }));
+const cmds = () => cfg.lang === 'en' ? COMMANDS.map(c => ({ ...c, n: c.en, sub: 'Command' })) : COMMANDS;
+
+function loadApps() {
+  if (NAT) return NAT.apps().then(l => { apps = l; }).catch(e => dlog('programy: ' + e.message));
+  return new Promise(res => execFile('powershell.exe', ['-NoProfile', '-Command', '[Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-StartApps | Select-Object Name,AppID | ConvertTo-Json -Compress'],
+    { timeout: 30000, windowsHide: true, maxBuffer: 20 * 1024 * 1024 }, (e, out) => {
+      try {
+        let j = JSON.parse(out); if (!Array.isArray(j)) j = [j];
+        const seen = new Set();
+        apps = j.filter(a => a && a.Name && a.AppID && !seen.has(a.Name + a.AppID) && seen.add(a.Name + a.AppID))
+          .map(a => ({ n: a.Name, f: fold(a.Name), appId: a.AppID, p: '', sub: 'Program' }));
+      } catch {}
+      res();
+    }));
+}
+function ourPids() { const set = new Set([process.pid]); try { for (const m of app.getAppMetrics()) set.add(m.pid); } catch {} return set; }
+let winsAt = 0;
+async function refreshWins() {
+  winsAt = Date.now();
+  try {
+    const arr = await sysReq('wins', 4000);
+    const mine = ourPids();
+    wins = (Array.isArray(arr) ? arr : []).filter(w => !mine.has(w.pid) && !/^(Program Manager|Szukaj|Search|Ustawienia|Settings)$/i.test(w.title) || /Ustawienia|Settings/.test(w.title) && w.cls === 'ApplicationFrameWindow')
+      .filter(w => !mine.has(w.pid))
+      .map(w => ({ h: w.h, pid: w.pid, title: w.title, exe: w.exe, cls: w.cls }));
+  } catch {}
+  if (panel && !panel.isDestroyed()) panel.webContents.send('panel', 'wins');
+  return wins;
+}
+function startIndex() {
+  const h = os.homedir();
+  const roots = [...new Set([...Object.values(DIRS), ...['Desktop', 'Documents', 'Downloads', 'Pictures', 'Videos', 'Music', 'Projects', 'OneDrive', 'Movies'].map(d => path.join(h, d))])];
+  const prog = (n, done) => { idxCount = n; idxDone = !!done; if (panel && !panel.isDestroyed()) panel.webContents.send('idx', { n, done: !!done }); };
+  idxDone = false;
+  index.crawl(roots, prog).catch(() => {});
+}
+
+function bump(it, q) {
+  if (!it || !it.key || it.key === 'calc' || it.key.startsWith('web:')) return;
+  const u = usage[it.key] || (usage[it.key] = { n: 0, t: 0, q: {} });
+  u.n++; u.t = Date.now();
+  const nq = fold(q || '').split(/\s+/).filter(Boolean).join(' ');
+  if (nq) u.q[nq] = (u.q[nq] || 0) + 1;
+  saveUsageSoon();
+}
+// potwierdzenie robi okno (panel, gorny pasek, wyszukiwarka); tu tylko wykonanie i komunikat, gdy system odmowi
+let powerAt = 0;
+async function power(id) {
+  if (Date.now() - powerAt < 3000) return { ok: false }; powerAt = Date.now();   // podwojny klik = jedno polecenie
+  const r = await POWER.run(PLAT, id, { log: dlog });
+  if (!r.ok) islePush([{ kind: 'self', key: 'power' + Date.now(), app: 'SynDesk', title: tl('System odrzucił polecenie', 'The system refused the command'), body: tl('Zrób to z menu systemu.', 'Use the system menu instead.'), t: Date.now() }]);
+  return r;
+}
+function runCmd(id) {
+  switch (id) {
+    case 'lock': case 'sleep': case 'restart': case 'shutdown': case 'logoff': power(id); break;
+    case 'settings': openSettings(); break;
+    case 'toggle': setCfg({ enabled: !cfg.enabled }); break;
+    case 'taskbar': setCfg({ hideTaskbar: !cfg.hideTaskbar }); break;
+    case 'wall': nextWall(1); break;
+    case 'wallfolder': fs.mkdirSync(WALLS, { recursive: true }); shell.openPath(WALLS); break;
+    case 'taskmgr': if (NAT) { NAT.taskmgr(); break; } spawn('taskmgr.exe', [], { detached: true, stdio: 'ignore' }).unref(); break;
+    case 'winsettings': if (NAT) { NAT.settings(''); break; } shell.openExternal('ms-settings:'); break;
+    case 'recycle': if (NAT) { NAT.openTrash(); break; } spawn('explorer.exe', ['shell:RecycleBinFolder'], { detached: true, stdio: 'ignore' }).unref(); break;
+    case 'reindex': startIndex(); break;
+    case 'keys': openHelp(); break;
+  }
+}
+function launchApp(id) {
+  if (NAT) { NAT.launch(id); return; }
+  if (/^[A-Za-z]:\\/.test(id) && fs.existsSync(id)) { shell.openPath(id); return; }
+  spawn('explorer.exe', ['shell:AppsFolder\\' + id], { detached: true, stdio: 'ignore' }).unref();
+}
+function activateWin(pid) {
+  const n = Number(pid);
+  const cmd = `$p=Get-Process -Id ${n} -ErrorAction SilentlyContinue; if($p){ Add-Type -Name W -Namespace S -MemberDefinition '[DllImport("user32.dll")] public static extern bool ShowWindowAsync(IntPtr h,int c); [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);'; if([S.W]::IsIconic($p.MainWindowHandle)){[void][S.W]::ShowWindowAsync($p.MainWindowHandle,9)}; (New-Object -ComObject WScript.Shell).AppActivate(${n}) | Out-Null }`;
+  execFile('powershell.exe', ['-NoProfile', '-Command', cmd], { windowsHide: true });
+}
+function openItem(it, mode, q) {
+  bump(it, q);
+  switch (it.type) {
+    case 'app': launchApp(it.appId); break;
+    case 'file': case 'dir':
+      if (NAT && it.path === NAT.trash) { NAT.openTrash(); break; }
+      if (it.path && it.path.startsWith('shell:')) { spawn('explorer.exe', [it.path], { detached: true, stdio: 'ignore' }).unref(); break; }
+      if (mode === 'reveal') shell.showItemInFolder(it.path);
+      else if (mode === 'copy') clipboard.writeText(it.path);
+      else shell.openPath(it.path);
+      break;
+    case 'win': if (it.h) nativeActivate(it.h); else activateWin(it.pid); break;
+    case 'cmd': runCmd(it.id); break;
+    case 'calc': clipboard.writeText(it.value); break;
+    case 'web': shell.openExternal(it.url); break;
+  }
+  if (!(it.type === 'cmd' && it.id === 'settings')) closePanel(true);
+}
+function decay(u) { return u.n * Math.pow(0.5, (Date.now() - u.t) / 864e5 / 14); }
+const KF = {
+  '{6D809377-6AF0-444B-8957-A3773F02200E}': process.env['ProgramFiles'], '{7C5A40EF-A0FB-4BFC-874A-C0F2E0B9FA8E}': process.env['ProgramFiles(x86)'],
+  '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}': 'C:\\Windows\\System32', '{F38BF404-1D43-42F2-9305-67DE0B28FC23}': 'C:\\Windows', '{D65231B0-B2F1-4857-A4CE-A8E7C6EA7D27}': 'C:\\Windows\\SysWOW64',
+  '{A77F5D77-2E2B-44C3-A6A2-ABA601054A51}': path.join(process.env.APPDATA || '', 'Microsoft', 'Windows', 'Start Menu', 'Programs'),
+  '{0139D44E-6AFE-49F2-8690-3DAFCAE6FFB8}': path.join(process.env.ProgramData || '', 'Microsoft', 'Windows', 'Start Menu', 'Programs'),
+  '{F3AF4A6E-3D2A-4D3C-A1BC-9E9AA6D3C6A5}': os.homedir(), '{7D1D3A04-DEBB-4115-95CF-2F29DA2920DA}': DIRS.downloads
+};
+function expandKF(n) { const m = n.match(/^(\{[0-9A-Fa-f-]{36}\})\\(.*)$/); if (m && KF[m[1].toUpperCase()]) return path.join(KF[m[1].toUpperCase()], m[2]); return n; }
+function scanLnks() {
+  if (NAT) return;
+  const roots = [path.join(process.env.APPDATA || '', 'Microsoft', 'Windows', 'Start Menu', 'Programs'), path.join(process.env.ProgramData || '', 'Microsoft', 'Windows', 'Start Menu', 'Programs')];
+  const map = new Map();
+  const walk = (d, depth) => { try { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const f = path.join(d, e.name); if (e.isDirectory() && depth < 3) walk(f, depth + 1); else if (/\.lnk$/i.test(e.name)) map.set(fold(e.name.replace(/\.lnk$/i, '')), f); } } catch {} };
+  roots.forEach(r => walk(r, 0)); lnkMap = map;
+}
+let recentsCache = { t: 0, v: [] };
+async function recentApps() {
+  if (Date.now() - recentsCache.t < 45000 && recentsCache.v.length) return recentsCache.v;
+  let raw = []; try { raw = await sysReq('recents', 6000); } catch {}
+  const byId = new Map(apps.map(a => [a.appId.toLowerCase(), a]));
+  const byName = new Map(apps.map(a => [fold(a.n), a]));
+  const out = new Map();
+  const put = (it, t) => { const k = fold(it.name); const prev = out.get(k); if (!prev || t > prev.t) out.set(k, { ...it, t }); };
+  for (const r of Array.isArray(raw) ? raw : []) {
+    const n = r.n; let hit = byId.get(n.toLowerCase());
+    if (!hit && /\.lnk$/i.test(n)) hit = byName.get(fold(path.basename(n).replace(/\.lnk$/i, '')));
+    if (!hit && /\.exe$/i.test(n)) { const full = expandKF(n); hit = byName.get(fold(path.basename(full).replace(/\.exe$/i, ''))); }
+    if (hit) put({ type: 'app', key: 'app:' + hit.appId, name: hit.n, appId: hit.appId, path: lnkMap.get(fold(hit.n)) || '' }, r.t);
+  }
+  for (const [k, u] of Object.entries(usage)) { if (!k.startsWith('app:')) continue; const a = apps.find(x => 'app:' + x.appId === k); if (a) put({ type: 'app', key: k, name: a.n, appId: a.appId, path: lnkMap.get(fold(a.n)) || '' }, u.t || 0); }
+  const skip = /(migrator|updater|uninstall|installer|setup)|^(explorer|eksplorator|menedżer zadań|task manager|windows powershell|terminal windows|wiersz polecenia|ustawienia|settings|run|uruchom)/i;
+  const v = [...out.values()].filter(x => !skip.test(x.name)).sort((a, b) => b.t - a.t).slice(0, 12);
+  recentsCache = { t: Date.now(), v }; return v;
+}
+async function homeData() {
+  const h = os.homedir(), d = DIRS.desktop;
+  const places = [
+    NAT ? ['Folder domowy', h, 'pc'] : ['Ten komputer', 'shell:MyComputerFolder', 'pc'], ['Pobrane', DIRS.downloads, 'download'], ['Dokumenty', DIRS.documents, 'doc'],
+    ['Obrazy', DIRS.pictures, 'image'], ['Pulpit', d, 'desktop'],
+    ...cfg.places.filter(x => x && x.p).map(x => [String(x.n || path.basename(x.p)), String(x.p), 'folder']), ['Kosz', NAT ? NAT.trash : 'shell:RecycleBinFolder', 'trash']
+  ].filter(x => x[1].startsWith('shell:') || (NAT && x[1] === NAT.trash) || fs.existsSync(x[1])).map(([n, p, ic]) => ({ type: 'dir', key: 'dir:' + p, name: n, path: p, ic }));
+  const mine = ourPids();
+  const rec = recentsCache.v.length ? recentsCache.v : await recentApps(); if (Date.now() - recentsCache.t > 45000) recentApps();
+  // Linux i macOS nie maja systemowej listy ostatnich programow: zanim cos sie uruchomi z SynDeska, pokazujemy popularne z zainstalowanych
+  const known = NAT && !rec.length ? suggestShortcuts(apps, 8).map(s => apps.find(a => a.appId === s.icon.id)) : [], start = known.length > 3 ? known : NAT && !rec.length ? apps.slice(0, 8) : [];
+  return { apps: rec.length ? rec : start.map(a => ({ type: 'app', key: 'app:' + a.appId, name: a.n, appId: a.appId })), places, wins: wins.filter(w => !mine.has(w.pid)).map(w => ({ type: 'win', key: 'win:' + w.h, name: w.title, sub: PB.basename(w.exe || '').replace(/\.(exe|app)$/i, ''), h: w.h, pid: w.pid, exe: w.exe, path: w.exe })) };
+}
+
+
+let pkgMap = null;
+function loadPkgs() {
+  return new Promise(res => execFile('powershell.exe', ['-NoProfile', '-Command', '[Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-AppxPackage | Select-Object PackageFamilyName,InstallLocation | ConvertTo-Json -Compress'], { timeout: 30000, windowsHide: true, maxBuffer: 20 * 1024 * 1024 }, (e, out) => {
+    pkgMap = new Map(); try { let j = JSON.parse(out); if (!Array.isArray(j)) j = [j]; for (const p of j) if (p.PackageFamilyName && p.InstallLocation) pkgMap.set(p.PackageFamilyName.toLowerCase(), p.InstallLocation); } catch {} res(); }));
+}
+function uwpIcon(appId) {
+  try {
+    const pfn = appId.split('!')[0].toLowerCase(); const dir = pkgMap && pkgMap.get(pfn); if (!dir) return null;
+    const man = fs.readFileSync(path.join(dir, 'AppxManifest.xml'), 'utf8');
+    const lg = (man.match(/Square44x44Logo="([^"]+)"/) || man.match(/Square150x150Logo="([^"]+)"/) || [])[1]; if (!lg) return null;
+    const rel = lg.replace(/\//g, '\\'); const bd = path.dirname(path.join(dir, rel)); const stem = path.basename(rel, path.extname(rel));
+    const files = fs.readdirSync(bd).filter(f => f.toLowerCase().startsWith(stem.toLowerCase()) && /\.png$/i.test(f));
+    const pick = f => f.toLowerCase();
+    const best = files.find(f => /targetsize-(48|64|44)\b(?!.*altform)/i.test(f) && !/altform|contrast/i.test(f)) || files.find(f => /scale-200/i.test(f) && !/contrast/i.test(f)) || files.find(f => /scale-100/i.test(f)) || files.find(f => !/contrast|altform/i.test(f)) || files[0];
+    if (!best) return null; const img = nativeImage.createFromPath(path.join(bd, best)); return img.isEmpty() ? null : img.toDataURL();
+  } catch { return null; }
+}
+
+/* ---------- demon systemowy ---------- */
+let sysProc = null, sysBuf = '', sysSeq = 0; const sysWait = new Map();
+function startSysd() {
+  if (sysProc || NAT) return;
+  sysProc = spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', PS('sysd.ps1'), '-ParentPid', String(process.pid)], { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] });
+  sysProc.stdout.setEncoding('utf8');
+  sysProc.stdout.on('data', d => {
+    sysBuf += d; let i;
+    while ((i = sysBuf.indexOf('\n')) >= 0) {
+      const line = sysBuf.slice(0, i).replace(/^\uFEFF/, '').trim(); sysBuf = sysBuf.slice(i + 1);
+      const t = line.indexOf('\t'); if (t < 0) continue;
+      const w = sysWait.get(line.slice(0, t)); if (!w) continue; sysWait.delete(line.slice(0, t));
+      try { w.res(JSON.parse(line.slice(t + 1))); } catch { w.res(null); }
+    }
+  });
+  sysProc.on('exit', () => { sysProc = null; for (const w of sysWait.values()) w.res(null); sysWait.clear(); });
+}
+function stopSysd() { if (sysProc) { try { sysProc.kill(); } catch {} sysProc = null; } }
+function sysReq(cmd, timeout = 5000) {
+  if (NAT) return Promise.race([NAT.req(cmd).catch(e => { dlog('system ' + cmd.split(' ')[0] + ': ' + e.message); return null; }), new Promise(r => setTimeout(() => r(null), Math.max(timeout, 2500)))]);
+  startSysd();
+  return new Promise(res => {
+    const id = String(++sysSeq), t0 = Date.now(), name = cmd.split(' ')[0];
+    const to = setTimeout(() => { sysWait.delete(id); dlog('sysd timeout ' + name); res(null); }, timeout);
+    sysWait.set(id, { res: v => { clearTimeout(to); const dt = Date.now() - t0; if (dt > 400 && name !== 'wins') dlog(`sysd ${name} ${dt}ms`); res(v); } });
+    try { sysProc.stdin.write(id + '\t' + cmd + '\n'); } catch { clearTimeout(to); res(null); }
+  });
+}
+
+/* ---------- Claude: czy pracuje i ile dzis zuzyl ---------- */
+const CLAUDE_DIR = path.join(os.homedir(), '.claude', 'projects');
+let claudeSt = { working: false, running: false, msgs: 0, tokens: 0, lastMs: 0 }, cpuPrev = null;
+const tokCache = new Map();
+function scanClaudeFiles() {
+  const day0 = new Date(); day0.setHours(0, 0, 0, 0);
+  let newest = 0, msgs = 0, tokens = 0;
+  try {
+    for (const dir of fs.readdirSync(CLAUDE_DIR)) {
+      const dp = path.join(CLAUDE_DIR, dir); let files; try { files = fs.readdirSync(dp); } catch { continue; }
+      for (const f of files) {
+        if (!f.endsWith('.jsonl')) continue; const fp = path.join(dp, f); let st; try { st = fs.statSync(fp); } catch { continue; }
+        if (st.mtimeMs > newest) newest = st.mtimeMs;
+        if (st.mtimeMs < day0.getTime() || st.size > 40e6) continue;
+        let c = tokCache.get(fp);
+        if (!c) { c = { off: 0, msgs: 0, tokens: 0, tail: '' }; tokCache.set(fp, c); }
+        if (st.size > c.off) {
+          try {
+            const fd = fs.openSync(fp, 'r'); const len = st.size - c.off; const buf = Buffer.alloc(len);
+            fs.readSync(fd, buf, 0, len, c.off); fs.closeSync(fd); c.off = st.size;
+            const lines = (c.tail + buf.toString('utf8')).split('\n'); c.tail = lines.pop();
+            for (const line of lines) {
+              if (!line.includes('"usage"')) continue;
+              try { const j = JSON.parse(line); if (j.timestamp && new Date(j.timestamp) < day0) continue; const u = j.message && j.message.usage; if (u) { c.msgs++; c.tokens += (u.input_tokens || 0) + (u.output_tokens || 0) + (u.cache_creation_input_tokens || 0); } } catch {}
+            }
+          } catch {}
+        }
+        msgs += c.msgs; tokens += c.tokens;
+      }
+    }
+  } catch {}
+  return { newest, msgs, tokens };
+}
+async function pollClaude() {
+  if (!cfg.enabled || sleepy) return;
+  const f = scanClaudeFiles();
+  const c = await sysReq('claude', 3000); let busy = false;
+  if (c && typeof c.cpu === 'number') { const now = Date.now(); if (cpuPrev) busy = (c.cpu - cpuPrev.cpu) / ((now - cpuPrev.t) / 1000) > 0.22; cpuPrev = { cpu: c.cpu, t: now }; }
+  const next = { working: busy || Date.now() - f.newest < 25000, running: !!(c && c.n > 0), msgs: f.msgs, tokens: f.tokens, lastMs: f.newest };
+  const changed = JSON.stringify(next) !== JSON.stringify(claudeSt); claudeSt = next;
+  if (changed) for (const w of [panel, desk, top]) if (w && !w.isDestroyed()) w.webContents.send('claude', claudeSt);
+}
+
+/* ---------- powiadomienia Windows (baza wpndatabase.db) ----------
+   Dlaczego baza, a nie UserNotificationListener: to API wymaga zdolnosci userNotificationListener w manifescie paczki (tozsamosc MSIX), ktorej SynDesk nie ma.
+   Czytamy chwilowa kopie, oryginalu nie otwieramy do zapisu. Tytulow i tresci nie wolno logowac ani zapisywac. */
+const toastDb = new NT.ToastDb(path.join(process.env.LOCALAPPDATA || '', 'Microsoft', 'Windows', 'Notifications', 'wpndatabase.db'), path.join(DATA, 'ntf-tmp'));
+const fresh = new NT.Fresh(), SEEN_APPS = path.join(DATA, 'notify-apps.json');
+let seenApps = null, ntAccess = '', ntRetry = 0;
+const ntItem = it => { const hit = apps.find(x => x.appId.toLowerCase() === it.aid.toLowerCase()); return { ...it, app: hit ? hit.n : NT.appName(it.aid), appId: hit ? hit.appId : '' }; };
+function noteApps(items) {   // same nazwy programow, do listy w ustawieniach
+  if (!seenApps) try { seenApps = JSON.parse(fs.readFileSync(SEEN_APPS, 'utf8')) || {}; } catch { seenApps = {}; }
+  let ch = false; for (const it of items) { const k = NT.appKey(it.aid); if (k && seenApps[k] !== it.app) { seenApps[k] = it.app; ch = true; } }
+  if (ch) try { seenApps = Object.fromEntries(Object.entries(seenApps).slice(-80)); fs.writeFileSync(SEEN_APPS, JSON.stringify(seenApps)); } catch {}
+}
+async function readToasts() {
+  if (!CAPS.toasts) return null;
+  try { const r = NT.toItems(await toastDb.read()).map(ntItem); if (ntAccess !== 'ok') { ntAccess = 'ok'; dlog('powiadomienia: dostep ok'); } noteApps(r); return r; }
+  catch (e) { const c = 'blad ' + (e.code || e.name || '') + (e.errcode ? ' ' + e.errcode : ''); if (ntAccess !== c) { ntAccess = c; dlog('powiadomienia: ' + c); } return null; }
+}
+async function readNotifs() {
+  if (!CAPS.toasts) return [];
+  const r = await readToasts(); if (!r) return [{ app: 'SynDesk', title: tl('Nie mogę odczytać powiadomień', 'Cannot read notifications'), body: '', t: Date.now(), err: true }];
+  return r.filter(i => i.t > (cfg.notifClear || 0) && !NT.isHidden(cfg.notifHidden || [], i)).slice(0, 10).map(i => cfg.notify.hideText ? NT.redact(i) : i);
+}
+function notifClear() { cfg.notifClear = Date.now(); cfg.notifHidden = []; saveCfg(); isl.filter(() => false); isleSend(); }
+
+/* ---------- wyspa u gory ekranu: bateria, powiadomienia, wlasne komunikaty ---------- */
+const ISLE_W = 440, ISLE_H = 460, isl = new NT.Island();
+let isle = null, isleReady = false, isleRect = null, isleKey = '', isleMode = 'hidden', isleHide = null, isleOver = false, isleFull = false, isleDesk = true, isleChk = 0, isleBusy = null;
+const isleOn = () => cfg.enabled && cfg.notify.on && cfg.setupDone && !restored;
+const isleBounds = () => { const b = deskBounds(); return { x: b.x + Math.round((b.width - ISLE_W) / 2), y: topY(), width: ISLE_W, height: Math.min(ISLE_H, b.height) }; };
+function createIsle() {
+  if (isle && !isle.isDestroyed()) return;
+  const b = deskBounds(), r = isleBounds(); isleReady = false; isleRect = null; isleOver = false;
+  // focusable:false + showInactive: wyspa nigdy nie dostaje klawiatury; dopoki kursor nie stoi na karcie, klikniecia leca do programu pod spodem
+  const w = isle = new BrowserWindow({ ...r, ...MACWIN, frame: false, transparent: true, backgroundColor: '#00000000', hasShadow: false, thickFrame: false, focusable: false,
+    skipTaskbar: true, resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false, alwaysOnTop: true, show: false,
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, backgroundThrottling: false } });
+  const hw = hwndOf(w); w.setAlwaysOnTop(true, 'screen-saver'); allSpaces(w); w.setIgnoreMouseEvents(true); w.setMenu(null); subclassDesk(hw);
+  // bez watch(): komunikaty z tego okna nie ida do logu, bo moglyby zawierac tresc powiadomienia
+  w.webContents.on('render-process-gone', (_e, d) => { dlog('wyspa gone: ' + d.reason); try { w.destroy(); } catch {} });
+  w.on('closed', () => { subbed.delete(hw); if (isle === w) { isle = null; isleReady = false; isleKey = ''; isleMode = 'hidden'; } });
+  w.loadFile(path.join(__dirname, 'isle.html'), { query: { sw: String(b.width), sh: String(b.height), ox: String(r.x), oy: String(r.y) } });
+}
+function isleMouse(v) { if (v === isleOver || !isle || isle.isDestroyed()) return; isleOver = v; isle.setIgnoreMouseEvents(!v); }
+let isleN = -1;
+function isleSend() {
+  const n = isleOn() ? isl.unread : 0; if (n !== isleN && top && !top.isDestroyed()) { isleN = n; top.webContents.send('isle:count', n); }
+  const v = isl.view(), hidden = v.mode === 'hidden';
+  if (hidden || v.mode === 'pill') isleMouse(false);
+  if (!isle || isle.isDestroyed()) { if (hidden) return; createIsle(); }
+  if (!isleReady) return;   // okno samo poprosi o stan, gdy sie wczyta
+  const h = cfg.notify.hideText, out = { ...v, card: h ? NT.redact(v.card) : v.card, list: h ? v.list.map(NT.redact) : v.list, top: v.top.map(i => ({ kind: i.kind, key: i.key, app: i.app, appId: i.appId, pct: i.pct, critical: i.critical })) };
+  const k = JSON.stringify(out); if (k === isleKey) return; const was = isleMode === 'hidden'; isleKey = k; isleMode = v.mode;
+  clearTimeout(isleHide);
+  if (hidden) { isle.webContents.send('isle', out); isleRect = null; isleHide = setTimeout(() => { if (isle && !isle.isDestroyed() && isl.mode === 'hidden') isle.hide(); }, isleFull ? 0 : 420); return; }
+  if (was) { captureUnder().then(s => sendGlass(isle, s)); isle.setBounds(isleBounds()); }
+  if (!isle.isVisible()) { isle.showInactive(); isle.setAlwaysOnTop(true, 'screen-saver'); }
+  isle.webContents.send('isle', out);
+}
+// gra i pelny ekran: stan okna na wierzchu + odpowiedz Windows (3 = gra Direct3D, 4 = tryb prezentacji)
+function isleCheck() {
+  return isleBusy || (isleBusy = (async () => {
+    isleChk = Date.now();
+    if (W) { let q = 0; if (W.quns) { const b = Buffer.alloc(4); if (W.quns(b) === 0) q = b.readInt32LE(0); } const f = q === 3 || q === 4 || fgIsFull(); if (f !== isleFull) dlog('wyspa: pelny ekran ' + f + ' q=' + q); isleFull = f; isleDesk = fgIsDesk(); }
+    else { const g = await sysReq('guard', 800); isleFull = !!(g && g.full); isleDesk = !(g && g.desk === false); }
+  })().catch(e => dlog('wyspa stan ' + e.message)).finally(() => { isleBusy = null; }));
+}
+function isleEnv() { const idle = sleepy && sleepWhy === 'idle'; isl.env(!isleOn() || topOpen || isleFull || gate.up || (sleepy && !idle), idle); isleSend(); }
+async function islePush(items) { if (!isleOn() || !items.length) return; await isleCheck(); isleEnv(); isl.secs = cfg.notify.secs; isl.push(items); isleSend(); }
+function isleTick() {
+  if (!isl.active || !isleOn()) return;
+  if (Date.now() - isleChk > (isl.mode === 'hidden' ? 1000 : 400)) isleCheck().then(isleEnv);
+  if (isl.mode === 'hidden') { isl.tick(false, isleDesk); if (isl.mode !== 'hidden') isleSend(); return; }
+  let over = false;
+  if (isle && !isle.isDestroyed() && isleReady && isleRect) { const p = screen.getCursorScreenPoint(), b = isle.getBounds(); over = inRect(p, { x: b.x + isleRect.x, y: b.y + isleRect.y, width: isleRect.width, height: isleRect.height }); }
+  isleMouse(over && (isl.mode === 'card' || isl.mode === 'list'));
+  if (W && isl.mode === 'list') { const hit = W.aks(1) & 0x8001; if (hit && !over) isl.close(); }   // klik obok zamyka historie
+  isl.tick(over, isleDesk); isleSend();
+}
+/* bateria */
+const BATT_FILE = path.join(DATA, 'battery.json'); let battery = new NT.Battery([]), battLast = null, battBusy = false;
+async function readBattery() {
+  if (W) { const b = Buffer.alloc(12); if (!W.power(b)) return null; const ac = b[0], fl = b[1], pct = b[2], s = b.readUInt32LE(4); if (ac > 1) return null; return { has: !(fl & 128), charging: ac === 1, pct: pct > 100 ? -1 : pct, mins: s === 0xffffffff ? 0 : Math.round(s / 60) }; }
+  const s = await sysReq('status', 4000); return s && s.batt !== undefined ? { has: !!s.hasBatt, charging: !!s.charging, pct: s.batt, mins: s.mins > 0 ? Math.round(s.mins / 60) : 0 } : null;
+}
+async function pollBattery() {
+  if (battBusy || !isleOn() || !cfg.notify.battery || (!W && sleepy)) return; battBusy = true;
+  try {
+    const s = await readBattery(); if (!s) return; battLast = s; const before = [...battery.fired].join(), r = battery.update(s, cfg.notify.levels);
+    if ([...battery.fired].join() !== before) try { fs.writeFileSync(BATT_FILE, JSON.stringify({ fired: [...battery.fired] })); } catch {}
+    if (r && r.alert) { dlog('bateria: prog ' + r.alert); await islePush([{ kind: 'batt', key: 'batt' + r.alert, pct: s.pct, mins: s.mins, critical: r.critical, t: Date.now() }]); }
+    else if (r && r.clear) { isl.charger(s.pct); isleSend(); }
+    else if (s.charging && isl.hist.some(i => i.kind === 'batt' && i.key !== 'batt-test')) { isl.filter(i => i.kind !== 'batt'); isleSend(); }
+  } catch (e) { dlog('bateria ' + e.message); } finally { battBusy = false; }
+}
+/* powiadomienia programow: co 2 s sprawdzamy tylko, czy baza sie zmienila */
+let ntBusy = false;
+async function pollToasts() {
+  if (!CAPS.toasts || ntBusy || sleepy || !isleOn() || !cfg.notify.windows || Date.now() < ntRetry) return; ntBusy = true;
+  try {
+    const r = await readToasts(); if (!r) { ntRetry = Date.now() + 60000; return; }
+    const n = fresh.take(r).filter(i => NT.allowed(cfg.notify, i.aid) && i.t > (cfg.notifClear || 0) && !NT.isHidden(cfg.notifHidden || [], i));
+    if (cfg.notify.windows && n.length) await islePush(n);
+  } catch (e) { dlog('powiadomienia: blad ' + (e.code || e.name)); } finally { ntBusy = false; }
+}
+function notifyChanged(old) {
+  const n = cfg.notify; if (!n.windows || !n.on || !old.windows || !old.on) { fresh.reset(); ntRetry = 0; }
+  isl.filter(i => n.on && (i.kind !== 'batt' || n.battery) && (i.kind !== 'toast' || (n.windows && NT.allowed(n, i.aid))));
+  if (!n.on || !n.battery) battery = new NT.Battery([]);
+  isleEnv(); if (n.on && n.battery) pollBattery();
+}
+function isleStart() {
+  try { battery = new NT.Battery(JSON.parse(fs.readFileSync(BATT_FILE, 'utf8')).fired); } catch {}
+  setInterval(isleTick, 60); setInterval(pollToasts, 2000); setInterval(pollBattery, W ? 20000 : 60000); setTimeout(pollBattery, 8000);
+  for (const ev of ['on-ac', 'on-battery']) powerMonitor.on(ev, () => { pollBattery(); setTimeout(pollBattery, 1500); });
+}
+function isleIpc() {
+  const mine = e => isle && !isle.isDestroyed() && e.sender === isle.webContents;
+  ipcMain.on('isle:ready', e => { if (!mine(e)) return; isleReady = true; isleKey = ''; isleMode = 'hidden'; isleSend(); });
+  ipcMain.on('isle:rect', (e, r) => { if (mine(e) && r && ['x', 'y', 'width', 'height'].every(k => Number.isFinite(r[k]))) isleRect = r; });
+  ipcMain.on('isle:do', (e, a, k) => { if (!mine(e)) return;
+    if (a === 'open') isl.open(); else if (a === 'close') isl.close(); else if (a === 'clear') { notifClear(); return; }
+    else if (a === 'settings') { isl.close(); openSettings('notify'); }
+    else if (a === 'go') { const it = isl.hist.find(i => i.key === k); if (!it) return; isl.close(); isl.drop(k); if (it.kind === 'batt') openPane('ms-settings:powersleep'); else if (it.appId) launchApp(it.appId); }
+    isleSend(); });
+  ipcMain.on('isle:seen', () => { isl.seen(); isleSend(); });
+  ipcMain.handle('isle:count', () => isleOn() ? isl.unread : 0);
+  ipcMain.handle('notify:info', async () => { const r = await readToasts(), n = seenApps || {}, keys = [...new Set([...Object.keys(n), ...Object.keys(cfg.notify.apps)])];
+    return { ok: !!r, apps: keys.map(k => ({ key: k, name: n[k] || NT.appName(k), on: NT.allowed(cfg.notify, k) })).sort((a, b) => a.name.localeCompare(b.name, 'pl')) }; });
+  ipcMain.handle('notify:test', (_e, what) => { const t = Date.now(); return islePush(what === 'batt'
+    ? [{ kind: 'batt', key: 'batt-test', pct: 15, mins: 25, t }]
+    : [{ kind: 'self', key: 'test' + t, app: 'SynDesk', title: tl('Tak wygląda powiadomienie', 'This is what a notification looks like'), body: tl('Kliknij, żeby zobaczyć ostatnie.', 'Click to see the recent ones.'), t }]); });
+}
+
+/* ---------- odtwarzacz (Spotify / SMTC) ---------- */
+let mediaProc = null, mediaState = { ok: false };
+let coverKey = '', coverVer = 0;
+async function fetchCover(m) {
+  const key = m.title + '|' + m.artist; if (!m.title || key === coverKey) return; coverKey = key;
+  if (m.cv || m.art) return;
+  try {
+    const q = encodeURIComponent((m.artist + ' ' + m.title).trim());
+    const j = JSON.parse(await fetchText('https://itunes.apple.com/search?media=music&entity=song&limit=1&term=' + q));
+    const u = j.results && j.results[0] && j.results[0].artworkUrl100; if (!u) return;
+    const r = await fetch(u.replace('100x100bb', '600x600bb'), { signal: AbortSignal.timeout(12000) });
+    fs.writeFileSync(path.join(DATA, 'cover-web.jpg'), Buffer.from(await r.arrayBuffer())); coverVer++; sendMedia();
+  } catch {}
+}
+function sendMedia() {
+  let cov = ''; if (mediaState.ok) { if (/^(file|https?):/.test(mediaState.art || '')) cov = mediaState.art; else if (mediaState.cv) cov = pathToFileURL(path.join(DATA, 'cover.png')).href + '?v=' + mediaState.cv; else if (coverKey === mediaState.title + '|' + mediaState.artist && coverVer && fs.existsSync(path.join(DATA, 'cover-web.jpg'))) cov = pathToFileURL(path.join(DATA, 'cover-web.jpg')).href + '?v=' + coverVer; }
+  const m = mediaState.ok ? { ...mediaState, cover: cov } : { ok: false };
+  for (const w of [panel, desk, top]) if (w && !w.isDestroyed()) w.webContents.send("media", m);
+  return m;
+}
+function startMedia() {
+  if (NAT) { NAT.media.start(m => { mediaState = m; sendMedia(); if (m.ok) fetchCover(m); }); return; }
+  if (mediaProc) return;
+  fs.mkdirSync(DATA, { recursive: true });
+  mediaProc = spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', PS('media.ps1'), '-ParentPid', String(process.pid)], { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
+  let buf = '';
+  mediaProc.stdout.on('data', d => {
+    buf += d.toString('utf8');
+    let i;
+    while ((i = buf.indexOf('\n')) >= 0) {
+      const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
+      try { mediaState = JSON.parse(line); sendMedia(); if (mediaState.ok) fetchCover(mediaState); } catch {}
+    }
+  });
+  mediaProc.on('exit', () => { mediaProc = null; mediaState = { ok: false }; });
+}
+function stopMedia() { if (NAT) { NAT.media.stop(); return; } if (mediaProc) { try { mediaProc.kill(); } catch {} mediaProc = null; } }
+
+/* ---------- kursory myszy: schematy Windows + wlasne SynDesk (pliki .cur w assets/cursors) ---------- */
+const CUR_KEYS = ['Arrow', 'Help', 'AppStarting', 'Wait', 'Crosshair', 'IBeam', 'NWPen', 'No', 'SizeNS', 'SizeWE', 'SizeNWSE', 'SizeNESW', 'SizeAll', 'UpArrow', 'Hand'];
+const sysCur = suf => ({ Arrow: `aero_arrow${suf}.cur`, Help: `aero_helpsel${suf}.cur`, AppStarting: `aero_working${suf}.ani`, Wait: `aero_busy${suf}.ani`, IBeam: suf === '_xl' ? 'beam_rl.cur' : suf === '_l' ? 'beam_r.cur' : '', NWPen: `aero_pen${suf}.cur`, No: `aero_unavail${suf}.cur`, SizeNS: `aero_ns${suf}.cur`, SizeWE: `aero_ew${suf}.cur`, SizeNWSE: `aero_nwse${suf}.cur`, SizeNESW: `aero_nesw${suf}.cur`, SizeAll: `aero_move${suf}.cur`, UpArrow: `aero_up${suf}.cur`, Hand: `aero_link${suf}.cur` });
+const CURSORS = [
+  { id: 'win', n: 'Windows' },
+  { id: 'win_l', n: 'Windows duży', sys: '_l' }, { id: 'win_xl', n: 'Windows bardzo duży', sys: '_xl' },
+  { id: 'glass', n: 'SynDesk Szkło', own: 'glass' }, { id: 'graphite', n: 'SynDesk Grafit', own: 'graphite' }, { id: 'ember', n: 'SynDesk Żar', own: 'ember' }
+];
+function applyCursor(id, sync) {
+  if (!CAPS.cursor) return;
+  const c = CURSORS.find(x => x.id === id) || CURSORS[0]; const map = {};
+  for (const k of CUR_KEYS) map[k] = '';
+  if (c.sys) { const sc = sysCur(c.sys); for (const k of CUR_KEYS) if (sc[k]) map[k] = '%SystemRoot%\\cursors\\' + sc[k]; }
+  if (c.own) { const d = path.join(__dirname, 'assets', 'cursors', c.own); for (const [k, f] of [['Arrow', 'arrow'], ['Hand', 'hand'], ['IBeam', 'beam'], ['AppStarting', 'busy'], ['Wait', 'busy'], ['SizeAll', 'move'], ['No', 'no']]) { const fp = path.join(d, f + '.cur'); if (fs.existsSync(fp)) map[k] = fp; } }
+  const lines = Object.entries(map).map(([k, v]) => `Set-ItemProperty -Path 'HKCU:\\Control Panel\\Cursors' -Name '${k}' -Value '${v.replace(/'/g, "''")}'`).join('; ');
+  const ps = `${lines}; Set-ItemProperty -Path 'HKCU:\\Control Panel\\Cursors' -Name '(default)' -Value '${c.id === 'win' ? 'Windows Default' : 'SynDesk'}'; Add-Type -Name C -Namespace S -MemberDefinition '[DllImport("user32.dll")] public static extern bool SystemParametersInfo(uint a,uint b,IntPtr c,uint d);'; [S.C]::SystemParametersInfo(0x57,0,[IntPtr]::Zero,3) | Out-Null`;
+  if (sync) { try { execFileSync('powershell.exe', ['-NoProfile', '-Command', ps], { windowsHide: true, timeout: 8000 }); } catch {} return; }
+  execFile('powershell.exe', ['-NoProfile', '-Command', ps], { windowsHide: true }, () => {});
+}
+
+/* ---------- ekran blokady (tlo w stylu szkla) ---------- */
+let lockTimer = null;
+async function buildLock() {
+  if (!CAPS.lockWall) return 'brak w tym systemie';
+  const u = cfg.lockWall && fs.existsSync(cfg.lockWall) ? pathToFileURL(cfg.lockWall).href : wallUrl(); if (!u) return 'brak tapety';
+  const w = new BrowserWindow({ width: 1920, height: 1080, show: false, frame: false, webPreferences: { offscreen: false, backgroundThrottling: false } });
+  try {
+    await w.loadFile(path.join(__dirname, 'lock.html'), { query: { u, a: String(cfg.ui.glass.alpha), b: String(cfg.ui.glass.blur), l: String(cfg.ui.glass.lens), acc: cfg.ui.accent.mode === 'fixed' ? cfg.ui.accent.color : '' } });
+    await new Promise(r => setTimeout(r, 900));
+    const img = await w.webContents.capturePage();
+    const out = path.join(DATA, 'lock.png'); fs.mkdirSync(DATA, { recursive: true });
+    fs.writeFileSync(out, img.toPNG());
+    return await runPs('lockimg.ps1', ['-Image', out]);
+  } catch (e) { return 'blad: ' + e.message; } finally { if (!w.isDestroyed()) w.destroy(); }
+}
+function lockSoon() { if (!cfg.lockSync || !CAPS.lockWall) return; clearTimeout(lockTimer); lockTimer = setTimeout(buildLock, 4000); }
+
+/* ---------- IPC ---------- */
+// ustawienia systemu: strony "ms-settings:" tlumaczone na odpowiedniki w innych systemach
+const PANE = { 'network-wifi': 'wifi', bluetooth: 'bluetooth', sound: 'sound', notifications: 'notifications', powersleep: 'power', display: 'display', personalization: 'personalization' };
+function openPane(u) { if (!/^ms-settings:[a-z-]*$/.test(u)) return false; if (NAT) NAT.settings(PANE[u.slice(12)] || ''); else shell.openExternal(u); return true; }
+function ipc() {
+  ipcMain.on('plat', e => { e.returnValue = { id: PLAT, caps: CAPS, why: PLATFORM.WHY }; });
+  ipcMain.handle('lock:apply', () => buildLock());
+  ipcMain.handle('lock:pick', async () => {
+    const r = await dialog.showOpenDialog(settings || undefined, { title: tl('Tapeta ekranu blokady', 'Lock screen wallpaper'), properties: ['openFile'], filters: [{ name: tl('Obrazy', 'Images'), extensions: ['jpg', 'jpeg', 'png', 'webp', 'bmp'] }] });
+    if (r.canceled || !r.filePaths.length) return cfg.lockWall;
+    const dir = path.join(WALLS, 'blokada'); fs.mkdirSync(dir, { recursive: true }); const dst = path.join(dir, path.basename(r.filePaths[0]));
+    try { if (path.resolve(r.filePaths[0]) !== path.resolve(dst)) fs.copyFileSync(r.filePaths[0], dst); } catch {}
+    setCfg({ lockWall: dst, lockSync: true }); return dst; });
+  ipcMain.handle('lock:url', () => cfg.lockWall && fs.existsSync(cfg.lockWall) ? pathToFileURL(cfg.lockWall).href : '');
+  ipcMain.handle('cursor:list', () => CURSORS.map(c => ({ id: c.id, n: c.n })));
+  ipcMain.handle('open:uri', (_e, u) => { openPane(u); });
+  ipcMain.handle('media:get', () => sendMedia());
+  ipcMain.on('log', (_e, m) => dlog('R ' + String(m).slice(0, 300)));
+  ipcMain.handle('media:cmd', (_e, c) => { if (['playpause', 'next', 'prev'].includes(c) || /^seek:\d+(\.\d)?$/.test(c)) { if (NAT) return NAT.media.cmd(c); try { fs.writeFileSync(path.join(DATA, 'media.cmd'), c); } catch {} } });
+  const iconCache = new Map();
+  ipcMain.handle('icon', async (_e, it) => {
+    const key = it.type + '|' + (it.appId || it.path || it.key) + '|' + (it.exe || '');
+    if (iconCache.has(key)) return iconCache.get(key);
+    let url = '';
+    try {
+      if (NAT && (it.type === 'app' || it.type === 'win')) { url = await NAT.icon(it); if (url) iconCache.set(key, url); return url; }
+      let p = it.path;
+      if (it.type === 'app') {
+        p = it.path || (/^[A-Za-z]:\\/.test(it.appId || '') ? it.appId : '');
+        if (!p) p = lnkMap.get(fold(it.name || '')) || '';
+      }
+      if (it.type === 'app' && /!/.test(it.appId || '') && !/^[A-Za-z]:/.test(it.appId)) { if (!pkgMap) await loadPkgs(); const u = uwpIcon(it.appId); if (u) { iconCache.set(key, u); return u; } }
+      if (p && /\.lnk$/i.test(p)) { try { const sl = shell.readShortcutLink(p); const tgt = sl.icon && fs.existsSync(sl.icon) && !/\.ico$/i.test(sl.icon) ? sl.icon : sl.target; if (tgt && fs.existsSync(tgt)) p = tgt; } catch {} }
+      if (it.type === 'win' && it.exe) p = it.exe;
+      if (p && !p.startsWith('shell:')) { const img = await app.getFileIcon(p, { size: 'large' }); if (!img.isEmpty()) url = img.toDataURL(); }
+    } catch {}
+    if (url) iconCache.set(key, url); return url;
+  });
+  ipcMain.on('desk:ready', (_e, tok) => { if (tok && tok !== readyTok) return; gate.signal('desk'); try { fs.writeFileSync(path.join(DATA, 'ready.flag'), String(process.pid)); } catch {} });
+  ipcMain.on('curtain:skip', () => gate.abort('klik'));
+  ipcMain.on('desk:down', () => deskDown());
+  ipcMain.handle('top:pop', (_e, v) => { topPop = !!v; topLeave = 0; if (topPop && topOpen && top && !top.isDestroyed()) { topLock = Date.now() + 250; if (!top.isFocused()) top.focus(); } });
+  ipcMain.handle('keys:get', () => ({ actions: HK.ACTIONS, keys: cfg.keys, fail: keyFail }));
+  ipcMain.handle('keys:rec', (_e, v) => recordKeys(!!v));
+  ipcMain.handle('keys:set', (_e, id, a) => setKey(String(id), String(a)));
+  ipcMain.handle('keys:reset', () => { recordKeys(false); setCfg({ keys: { ...HK.DEFAULTS } }); });
+  ipcMain.handle('help:open', () => openHelp());
+  ipcMain.handle('win:closeme', e => { const w = BrowserWindow.fromWebContents(e.sender); if (w && (w === helpWin || w === setupWin)) w.close(); });
+  ipcMain.handle('icon:pick', (_e, from) => pickIcon(from));
+  ipcMain.handle('icon:file', (_e, n) => iconFile(n));
+  ipcMain.handle('icon:step', (_e, steps) => { const a = stepApp(String(steps || '')); return a ? { type: 'app', key: 'app:' + a.appId, name: a.n, appId: a.appId } : null; });
+  ipcMain.handle('preset:list', () => ({ built: PR.list().map(p => p.look ? { ...p, shot: pathToFileURL(path.join(__dirname, 'assets', 'looks', `${p.id}-${cfg.lang === 'en' ? 'en' : 'pl'}.jpg`)).href } : p), own: upRead().map(x => ({ id: x.id, name: x.name, layout: x.cfg.layout })) }));
+  ipcMain.handle('preset:save', (_e, n) => upSave(n));
+  ipcMain.handle('preset:apply', (_e, id) => upApply(String(id)));
+  ipcMain.handle('preset:del', (_e, id) => { upWrite(upRead().filter(x => x.id !== id)); if (cfg.preset === id) { cfg.preset = ''; saveCfg(); broadcast(); } return true; });
+  ipcMain.handle('place:add', async () => { const r = await dialog.showOpenDialog(settings || undefined, { properties: ['openDirectory'] }); if (r.canceled || !r.filePaths.length) return; const p = r.filePaths[0]; if (!cfg.places.some(x => x.p === p)) setCfg({ places: [...cfg.places, { n: path.basename(p).replace(/^[^\p{L}\p{N}]+/u, '') || p, p }] }); });
+  ipcMain.handle('setup:info', () => { const d = screen.getPrimaryDisplay(); return { first: !cfg.setupDone, w: Math.round(d.bounds.width * d.scaleFactor), h: Math.round(d.bounds.height * d.scaleFactor), scale: Math.round(d.scaleFactor * 100), apps: apps.length, sc: cfg.shortcuts.length }; });
+  ipcMain.handle('setup:open', () => openSetup());
+  ipcMain.handle('setup:done', (_e, o) => finishSetup(o || {}));
+  ipcMain.handle('cfg:get', () => cfg);
+  ipcMain.handle('snap:list', () => snapList());
+  ipcMain.handle('snap:save', (_e, name) => { const id = snapWrite(cfg, String(name || '').slice(0, 60) || 'Kopia', false); return !!id; });
+  ipcMain.handle('snap:restore', (_e, id) => snapRestore(id));
+  ipcMain.handle('snap:delete', (_e, id) => { try { fs.unlinkSync(path.join(SNAP_DIR, String(id).replace(/[^\w-]/g, '') + '.json')); return true; } catch { return false; } });
+  ipcMain.handle('cfg:set', (_e, patch) => { setCfg(patch || {}); return cfg; });
+  ipcMain.handle('wall:url', () => wallUrl());
+  ipcMain.handle('wall:mask', () => wallMask());
+  ipcMain.handle('wall:list', () => listWalls());
+  ipcMain.handle('wall:next', (_e, s) => { nextWall(s || 1); });
+  ipcMain.handle('wall:pick', async () => {
+    const r = await dialog.showOpenDialog(settings || undefined, { title: tl('Wybierz tapety', 'Choose wallpapers'), properties: ['openFile', 'multiSelection'], filters: [{ name: tl('Obrazy', 'Images'), extensions: ['jpg', 'jpeg', 'png', 'webp', 'bmp', 'gif'] }] });
+    if (r.canceled || !r.filePaths.length) return listWalls();
+    fs.mkdirSync(WALLS, { recursive: true });
+    let last = '';
+    for (const f of r.filePaths) {
+      const dst = path.join(WALLS, path.basename(f));
+      try { if (path.resolve(f) !== path.resolve(dst)) fs.copyFileSync(f, dst); last = dst; } catch {}
+    }
+    if (last) setCfg({ wallpaper: last });
+    return listWalls();
+  });
+  ipcMain.handle('wall:delete', (_e, p) => {
+    if (typeof p !== 'string' || path.dirname(path.resolve(p)) !== path.resolve(WALLS)) return listWalls();
+    const l = listWalls(), i = l.findIndex(x => x.path === p); try { fs.unlinkSync(p); } catch (e) { dlog('tapeta: ' + e.message); }
+    // usunieta byla na pulpicie: wchodzi sasiednia, a nie czarny ekran
+    if (cfg.wallpaper === p) { const n = l[i + 1] || l[i - 1]; setCfg({ wallpaper: n ? n.path : '' }); }
+    return listWalls();
+  });
+  ipcMain.handle('wall:folder', () => { fs.mkdirSync(WALLS, { recursive: true }); shell.openPath(WALLS); });
+  ipcMain.handle('weather', () => getWeather());
+  ipcMain.handle('sys', () => sysinfo());
+  // pulpit domyslny: stan zawsze czytany z rejestru, zmiana tylko z okna ustawien
+  ipcMain.handle('shell:get', () => CAPS.shell ? runPs('shell.ps1', ['-Mode', 'status']) : 'off');
+  ipcMain.handle('shell:set', (e, on) => { if (!CAPS.shell || !settings || settings.isDestroyed() || e.sender !== settings.webContents) return 'off';
+    dlog('pulpit domyslny: ' + (on === true ? 'wlacz' : 'wylacz')); return on === true ? runPs('shell.ps1', ['-Mode', 'enable', '-Exe', process.execPath, ...(app.isPackaged ? [] : ['-AppDir', app.getAppPath()])]) : runPs('shell.ps1', ['-Mode', 'disable']); });
+  ipcMain.handle('app:quit', e => { if (settings && !settings.isDestroyed() && e.sender === settings.webContents) userQuit(); });
+  ipcMain.handle('power:off', async e => { if (![panel, top].some(w => w && !w.isDestroyed() && e.sender === w.webContents)) return { ok: false }; const r = await power('shutdown'); closePanel(); closeTop(); return r; });
+  // panel
+  ipcMain.handle('search', (_e, q) => search(q, { en: cfg.lang === 'en', apps, cmds: cmds(), wins: wins.map(w => ({ n: w.title, f: fold(w.title + ' ' + PB.basename(w.exe || '')), pid: w.pid, h: w.h, exe: w.exe, p: '', sub: PB.basename(w.exe || '').replace(/\.(exe|app)$/i, '') })), index }, usage));
+  ipcMain.handle('sys:status', () => sysReq('status', 4000));
+  ipcMain.handle('sys:cmd', (_e, c) => { if (/^(vol \d{1,3}|mute|bright \d{1,3}|radio (wifi|bluetooth) (on|off))$/.test(c)) return sysReq(c, 8000); });
+  ipcMain.handle('markets', (_e, ids) => markets(ids));
+  ipcMain.handle('mk:hist', (_e, id, rng) => mkHist(String(id), String(rng)));
+  ipcMain.handle('mk:cat', () => MK_CAT.map(m => ({ id: m.id, n: m.n })));
+  ipcMain.handle('perf', (_e, g) => perf(!!g));
+  ipcMain.handle('spotify:open', () => { closePanel(true); closeTop(true); openSpotify(); });
+  ipcMain.handle('desk:edit', (_e, v) => { closePanel(true); closeTop(true); if (desk && !desk.isDestroyed()) desk.webContents.send('deskedit', v); });
+  ipcMain.handle('phone:status', () => phoneStatus());
+  ipcMain.handle('phone:open', (_e, k) => { closePanel(true); closeTop(true); phoneCache.t = 0;
+    if (k === 'screen') return phonePs(['screen'], 15000);
+    if (k === 'new') return phonePs(['tab', PH_TAB.sms, '1'], 15000);
+    if (PH_TAB[k]) return phonePs(['tab', PH_TAB[k]], 15000);
+    launchApp('Microsoft.YourPhone_8wekyb3d8bbwe!App'); return { ok: true }; });
+  ipcMain.handle('phone:send', async () => {
+    panelLock = Date.now() + 180000;
+    const r = await dialog.showOpenDialog({ title: cfg.lang === 'en' ? 'Send to phone' : 'Wyślij na telefon', properties: ['openFile'] });
+    panelLock = Date.now() + 500;
+    if (r.canceled || !r.filePaths.length) return { n: 0 };
+    closePanel(true); const x = await phonePs(['share', r.filePaths[0]], 20000); return { n: x && x.ok ? 1 : 0 };
+  });
+  ipcMain.handle('apps:all', () => apps.map(a => ({ type: 'app', key: 'app:' + a.appId, name: a.n, appId: a.appId })).sort((x, y) => x.name.localeCompare(y.name, 'pl')));
+  ipcMain.handle('panel:open', (_e, add) => { openPanel(); if (add) setTimeout(() => panel && !panel.isDestroyed() && panel.webContents.send('panel', 'add'), 200); });
+  ipcMain.handle('tray', () => trayApps());
+  ipcMain.handle('claude:open', () => { closePanel(true); closeTop(true); openClaude(); });
+  ipcMain.handle('top:size', (_e, h) => { topBottom = Math.max(40, Math.min(TOP_H, Math.round(h))); });
+  ipcMain.handle('sc:run', (_e, id) => { const sc = (cfg.shortcuts || []).find(x => x.id === id); if (sc) runShortcut(sc); });
+  ipcMain.handle('con:run', (_e, c, d) => runConsole(c, d));
+  ipcMain.handle('con:close', () => { if (conWin && !conWin.isDestroyed()) { conWin.webContents.send('panel', 'close'); setTimeout(() => conWin && !conWin.isDestroyed() && conWin.destroy(), 220); } });
+  ipcMain.handle('con:info', () => ({ cwd: os.homedir(), user: os.userInfo().username, host: os.hostname() }));
+  ipcMain.handle('notifs', () => readNotifs());
+  isleIpc();
+  ipcMain.handle('notif:hide', (_e, k) => { cfg.notifHidden = [...(cfg.notifHidden || []), String(k)].slice(-200); saveCfg(); isl.drop(String(k)); isleSend(); });
+  ipcMain.handle('notif:clear', () => notifClear());
+  ipcMain.handle('claude:get', () => claudeSt);
+  ipcMain.handle('top:close', () => closeTop());
+  ipcMain.handle('win:close', (_e, h) => { sysReq('close ' + Number(h)); setTimeout(refreshWins, 500); });
+  ipcMain.handle('win:act', (_e, h) => { closePanel(true); closeTop(true); nativeActivate(h); });
+  ipcMain.handle('open:path', (_e, p) => { if (NAT && p === NAT.trash) NAT.openTrash(); else if (typeof p === 'string' && p.startsWith('shell:')) spawn('explorer.exe', [p], { detached: true, stdio: 'ignore' }).unref(); else if (typeof p === 'string') shell.openPath(p === '%DL%' ? DIRS.downloads : p); closePanel(); closeTop(); });
+  ipcMain.handle('open:settings-uri', (_e, u) => { if (openPane(u)) closeTop(); });
+  ipcMain.handle('open', (_e, it, mode, q) => openItem(it, mode, q));
+  ipcMain.handle('wins', async () => { await refreshWins(); return (await homeData()).wins; });
+  ipcMain.handle('home', () => homeData());
+  ipcMain.handle('panel:close', () => closePanel());
+  ipcMain.handle('settings:open', (_e, s) => openSettings(/^[a-z]+$/.test(s) ? s : undefined));
+  ipcMain.handle('idx:status', () => ({ n: idxCount, done: idxDone }));
+  ipcMain.handle('idx:rebuild', () => startIndex());
+}
+
+/* ---------- start ---------- */
+if (!REEXEC && !app.requestSingleInstanceLock()) app.quit();
+app.on('second-instance', (_e, argv) => { if ((argv || []).includes('--boot')) return; if (!cfg.enabled) setCfg({ enabled: true }); if (setupWin) openSetup(); else openPanel(); });
+
+app.whenReady().then(async () => {
+  if (REEXEC || !app.hasSingleInstanceLock()) return;
+  if (PLAT === 'darwin' && app.dock) app.dock.hide();   // program z paska menu, bez ikony w Docku
+  for (const f of ['quit.flag', 'ready.flag']) try { fs.rmSync(path.join(DATA, f), { force: true }); } catch {}
+  loadCfg(); if (!firstRun) autoSnap(cfg, 'Przy starcie'); if (NAT) await importNatWallpaper(); else importCurrentWindowsWallpaper(); if (!firstRun && cfg.wallsV < 2) copyBuiltinWalls(false); if (firstRun) { copyBuiltinWalls(); const w0 = lookWall(cfg.preset); if (w0) cfg.wallpaper = w0; if (!cfg.wallpaper) { const w = listWalls()[0]; if (w) cfg.wallpaper = w.path; } } saveCfg(); ipc();
+  // start razem z logowaniem: zaslona od razu, zeby nie bylo widac starego pulpitu; po 20 s znika bez wzgledu na wszystko
+  if (BOOT && CAPS.curtain && cfg.curtain !== false && cfg.setupDone) gate.release(['desk', 'taskbar'], CURTAIN_BOOT_MS);
+  session.defaultSession.setDisplayMediaRequestHandler(async (_req, cb) => {
+    try { const src = await desktopCapturer.getSources({ types: ['screen'] }); cb({ video: src[0], audio: 'loopback' }); } catch { cb({}); }
+  });
+  createDesk(); createPanel(); createTray(); applyEffects(null); edgePoll(); isleStart();
+  dlog('start koffi=' + (W ? 'ok' : NAT ? 'nieuzywane, system ' + PLAT : 'NULL ' + global.__werr) + ' enabled=' + cfg.enabled + ' hide=' + cfg.hideTaskbar); startSysd(); scanLnks(); loadApps().then(() => { scanLnks(); refreshWins(); recentApps();
+    if (firstRun) { dlog('pierwszy start: programow ' + apps.length); const sc = suggestShortcuts(apps); setCfg({ ...(sc.length && !cfg.shortcuts.length ? { shortcuts: sc } : {}), ...(hasClaude() ? { layout: presetLayout(cfg.preset) } : {}) }); } });
+  if (!cfg.setupDone) openSetup(); startIndex(); startMedia(); pollClaude(); setInterval(pollClaude, 8000);
+  setInterval(startIndex, 45 * 60 * 1000); setInterval(pollApply, 1200);
+
+  // oszczedzanie: przy blokadzie, uspieniu i 5 min bezczynnosci SynDesk przestaje odpytywac system i oddaje pamiec
+  let locked = false;
+  powerMonitor.on('lock-screen', () => { locked = true; onLock(); setSleepy(true, 'lock'); });
+  powerMonitor.on('suspend', () => setSleepy(true, 'suspend'));
+  powerMonitor.on('unlock-screen', () => { locked = false; onUnlock('zdarzenie'); });
+  powerMonitor.on('resume', () => { if (!locked) setSleepy(false, 'resume'); });
+  // locked bywa "zawieszone" (zgubione zdarzenie unlock-screen): wtedy pulpit spalby na zawsze. Ciagla aktywnosc przez ~20 s zdejmuje flage.
+  let actStreak = 0;
+  setInterval(() => {
+    const idle = powerMonitor.getSystemIdleTime();
+    actStreak = idle < 5 ? actStreak + 1 : 0;
+    if (locked && actStreak >= 4) { locked = false; dlog('locked zdjete (aktywnosc)'); onUnlock('aktywnosc'); }
+    if (!locked) { if (idle > 300) setSleepy(true, 'idle'); else if (sleepy && idle < 5) setSleepy(false, 'active'); }
+  }, 5000);
+  // straznik: jesli renderer pulpitu nie odpowiada, przeladuj go (zamiast zamrozonego ekranu)
+  let deskMiss = 0;
+  setInterval(() => {
+    if (!cfg.enabled || sleepy || locked || !desk || desk.isDestroyed() || process.uptime() < 90) { deskMiss = 0; return; }
+    let done = false;
+    const t = setTimeout(() => {
+      if (done) return; if (++deskMiss >= 2) { deskMiss = 0; dlog('desk nie odpowiada: przeladowanie'); try { desk.webContents.reloadIgnoringCache(); } catch {} }
+    }, 6000);
+    desk.webContents.executeJavaScript('1').then(() => { done = true; clearTimeout(t); deskMiss = 0; }).catch(() => { done = true; clearTimeout(t); });
+  }, 10000);
+  setInterval(tbBeat, 10000);
+  // szablon ekranu blokady zmieniony po ostatnim obrazie: przebuduj go (raz, po starcie)
+  setTimeout(() => { try { if (fs.statSync(path.join(__dirname, 'lock.html')).mtimeMs > fs.statSync(path.join(DATA, 'lock.png')).mtimeMs) { dlog('lock: nowy szablon, przebudowa'); buildLock().then(r => dlog('lock: ' + r)); } } catch {} }, 25000);
+  setTimeout(trimMem, 60000); setInterval(() => { if (!panelOpen && !topOpen) trimMem(); }, 15 * 60000);
+  for (const ev of ['display-metrics-changed', 'display-added', 'display-removed']) screen.on(ev, () => { clearTimeout(relayT); relayT = setTimeout(relayout, 400); });
+  lastGeo = geoKey();
+});
+
+app.on('window-all-closed', e => e.preventDefault());
+let restored = false;
+function restoreWindows() {
+  if (restored) return; restored = true;
+  gate.abort('koniec'); for (const w of BrowserWindow.getAllWindows()) try { w.hide(); } catch {}
+  stopMedia(); stopSysd();
+  stopTaskbarDaemon();
+  if (NAT) return;
+  if (cfg.cursor && cfg.cursor !== 'win') applyCursor('win', true);
+  try { execFileSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', PS('attach.ps1'), '-Icons', 'show'], { timeout: 8000, windowsHide: true }); } catch {}
+}
+// zamykanie / restart / wylaczenie Windows: oddaj pasek i ikony zanim system zgasnie
+app.on('session-end', () => { try { saveUsageNow(); } catch {} restoreWindows(); });
+app.on('before-quit', () => {
+  if (!app.isReady() || !desk) return;   // druga kopia programu konczy sie bez ruszania paska i ikon pierwszej
+  try { saveUsageNow(); } catch {}
+  restoreWindows();
+});
+app.on('will-quit', () => globalShortcut.unregisterAll());

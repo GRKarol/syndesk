@@ -1,0 +1,56 @@
+<!doctype html><html lang="pl"><head><meta charset="utf-8"><link rel="stylesheet" href="glass.css">
+<style>
+#card{position:absolute;inset:0;border-radius:26px;padding:26px 32px 22px;display:flex;flex-direction:column;transform:scale(.985) translateY(8px);opacity:0;transition:transform .3s var(--ease),opacity .22s}
+body.open #card{transform:none;opacity:1}
+.mono{font:400 15px/1.55 "Cascadia Mono",Consolas,monospace}
+#scr{flex:1;overflow-y:auto;transition:opacity 1.6s ease}
+#scr::-webkit-scrollbar{width:0}
+body.idle #scr{opacity:.28}
+#in{display:flex;align-items:center;gap:10px;margin-top:10px;transition:opacity 1.6s}
+body.idle #in{opacity:.45}
+#in input{flex:1;background:none;border:0;outline:0;color:#fff;font:inherit;caret-color:#ff5d5d}
+.k{color:#ff5d5d;display:inline-block;min-width:9ch}.ok{color:#8fd18f}.lam{color:#ffb454}.dir{color:#8ab4ff}.dim{opacity:.55}
+.h{font-weight:700;margin-bottom:6px}.sec{margin-top:10px}.sec i{font-style:normal;opacity:.3}
+.cmd{margin-top:8px}pre{white-space:pre-wrap;word-break:break-word;font:inherit;margin:0}
+#x{position:absolute;top:14px;right:14px;width:30px;height:30px;opacity:.6}
+</style></head><body>
+<div id="card" class="glass mono" data-acc="1">
+  <div class="btn sm" id="x" title="Zamknij (Esc)"></div>
+  <div id="scr"><div id="head"></div><div id="log"></div></div>
+  <div id="in"><span><span class="lam">λ</span> <span class="dir" id="dir">~</span></span><input id="c" spellcheck="false" autocomplete="off" placeholder="wpisz polecenie, Esc zamyka, Ctrl+L czyści"></div>
+</div>
+<script src="palette.js"></script><script src="common.js"></script><script src="i18n.js"></script>
+<script>
+let cwd='',hist=[],hi=0,idleT,busy=false;
+$('x').innerHTML=svg('x');
+function wake(){document.body.classList.remove('idle');clearTimeout(idleT);idleT=setTimeout(()=>document.body.classList.add('idle'),15000)}
+['keydown','mousemove','mousedown','wheel'].forEach(e=>addEventListener(e,wake));
+const gb=b=>(b/1073741824).toFixed(1);
+async function head(){
+  const [s,info]=await Promise.all([api.sysInfo(),api.conInfo()]);
+  if(!cwd){cwd=info.cwd}
+  const mp=Math.round(100*s.memUsed/s.memTotal),dp=s.diskTotal?Math.round(100*s.diskUsed/s.diskTotal):0;
+  const up=Math.floor(s.uptime/3600)+T(' godz., ',' h, ')+Math.floor(s.uptime%3600/60)+' min';
+  const row=(k,v)=>`<div><span class="k">${k}</span>${v}</div>`;
+  $('head').innerHTML=`<div class="h">${esc(info.user)} @ ${esc(info.host.toLowerCase())}</div><div class="sec"><i>── ──</i> VITALS</div>`+row('CPU',`${esc(s.cpu)} (${s.cores}) · ${s.load}%`)+row('MEMORY',`${gb(s.memUsed)} GiB / ${gb(s.memTotal)} GiB (<span class="ok">${mp}%</span>)`)+row('DISK',`${gb(s.diskUsed)} GiB / ${gb(s.diskTotal)} GiB (<span class="ok">${dp}%</span>)`)+`<div class="sec"><i>── ──</i> SYSTEM</div>`+row('OS',esc(s.os))+row('SHELL',esc(s.shell)+' · SynDesk')+`<div class="sec"><i>── ──</i> SESSION</div>`+row('UPTIME',up);
+  setDir();
+}
+function setDir(){const h=cwd.replace(/^([A-Za-z]:\\Users\\[^\\]+|\/(home|Users)\/[^/]+)/,'~');$('dir').textContent=h}
+function line(cmd,out){const d=document.createElement('div');d.className='cmd';d.innerHTML=`<div><span class="lam">λ</span> <span class="dir">${esc($('dir').textContent)}</span> ${esc(cmd)}</div>`+(out?`<pre class="dim" style="opacity:.9">${esc(out)}</pre>`:'');$('log').appendChild(d);$('scr').scrollTop=1e9}
+$('c').addEventListener('keydown',async e=>{
+  wake();
+  if(e.key==='Escape'){api.conClose();return}
+  if(e.key==='l'&&e.ctrlKey){e.preventDefault();$('log').innerHTML='';return}
+  if(e.key==='ArrowUp'){e.preventDefault();if(hist.length){hi=Math.max(0,hi-1);$('c').value=hist[hi]||''}return}
+  if(e.key==='ArrowDown'){e.preventDefault();hi=Math.min(hist.length,hi+1);$('c').value=hist[hi]||'';return}
+  if(e.key!=='Enter'||busy)return;
+  const cmd=$('c').value.trim();$('c').value='';if(!cmd)return;hist.push(cmd);hi=hist.length;
+  if(cmd==='clear'||cmd==='cls'){$('log').innerHTML='';return}
+  if(cmd==='exit'){api.conClose();return}
+  busy=true;$('c').placeholder='…';
+  const r=await api.conRun(cmd,cwd);cwd=r.cwd;line(cmd,r.out);setDir();busy=false;$('c').placeholder='';
+});
+api.onPanel(s=>{if(s==='open'){document.body.classList.add('open');wake();head();layoutGlass();setTimeout(()=>$('c').focus(),40)}else if(s==='close')document.body.classList.remove('open')});
+document.addEventListener('click',()=>$('c').focus());$('x').onclick=e=>{e.stopPropagation();api.conClose()};
+loadGlass();
+</script></body></html>

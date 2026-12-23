@@ -1,0 +1,87 @@
+@import "assets/fonts/fonts.css";
+:root{--a:.34;--k:1;--acc:#8ab4ff;--ease:cubic-bezier(.22,1,.36,1);--spring:cubic-bezier(.34,1.56,.64,1)}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:100%;height:100%;overflow:hidden;background:transparent;color:#fff;user-select:none;-webkit-font-smoothing:antialiased;
+  font:14px/1.3 var(--uf,"Segoe UI Variable Text"),"Segoe UI",system-ui,sans-serif}
+.i{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.i.f{fill:currentColor;stroke:none}
+
+/* szklo: wycinek rozmytej tapety dokladnie pod elementem + soczewka na krawedziach + tint zalezny od tla i okladki */
+.glass{position:relative;overflow:clip;border-radius:28px;isolation:isolate;
+  box-shadow:0 26px 70px rgba(0,0,0,.42),0 2px 10px rgba(0,0,0,.22),inset 0 0 0 1px rgba(255,255,255,.16),inset 0 1.5px 0 rgba(255,255,255,.5),inset 0 -1px 0 rgba(255,255,255,.1),inset 0 0 26px rgba(255,255,255,.07)}
+.glass>.gbg{position:absolute;inset:0;background-size:100% 100%;z-index:-4;pointer-events:none;opacity:clamp(.08,calc(var(--ga,.55)*1.5),1)}
+.glass>.gbg2{position:absolute;inset:0;background-size:100% 100%;z-index:-3;pointer-events:none;transform:scale(calc(1 + .22*var(--gl,1)));filter:saturate(calc(1 + .9*var(--gl,1))) brightness(calc(1 + .22*var(--gl,1)));opacity:clamp(0,var(--gl,1),1);
+  -webkit-mask-image:linear-gradient(to bottom,#000,transparent calc(6px + 22px*var(--gl,1))),linear-gradient(to top,#000,transparent calc(6px + 22px*var(--gl,1))),linear-gradient(to right,#000,transparent calc(6px + 22px*var(--gl,1))),linear-gradient(to left,#000,transparent calc(6px + 22px*var(--gl,1)))}
+.glass::before{content:"";position:absolute;inset:0;z-index:-2;pointer-events:none;
+  background:linear-gradient(160deg,rgba(255,255,255,calc(.22*var(--gw,.7))),rgba(255,255,255,calc(.05*var(--gw,.7))) 40%,rgba(255,255,255,.015)),
+    radial-gradient(90% 70% at 0% 0%,color-mix(in srgb,var(--acc2,var(--acc)) 26%,transparent),transparent 70%),
+    linear-gradient(0deg,color-mix(in srgb,var(--acc) 24%,transparent),transparent 70%),rgba(12,14,24,calc(var(--a)*var(--ga,.55)));transition:background .8s}
+.glass::after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;border-radius:inherit;
+  background:radial-gradient(120% 50% at 10% -10%,rgba(255,255,255,calc(.36*var(--gw,.7))),transparent 55%),radial-gradient(60% 40% at 96% 108%,color-mix(in srgb,var(--acc3,var(--acc)) 40%,transparent),transparent 70%)}
+.glass.sm{border-radius:22px;box-shadow:0 10px 30px rgba(0,0,0,.24),inset 0 0 0 1px rgba(255,255,255,.16),inset 0 1px 0 rgba(255,255,255,.4),inset 0 0 18px rgba(255,255,255,.06)}
+.glass.sm::before{background:linear-gradient(160deg,rgba(255,255,255,calc(.22*var(--gw,.7))),rgba(255,255,255,calc(.05*var(--gw,.7)))),radial-gradient(90% 80% at 0% 0%,color-mix(in srgb,var(--acc2,var(--acc)) 22%,transparent),transparent 75%),linear-gradient(0deg,color-mix(in srgb,var(--acc) 22%,transparent),transparent 80%),rgba(12,14,24,calc(var(--a)*var(--ga,.55)*.6))}
+
+/* przyciski: okragle, czyste, sprezyste */
+.btn{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;cursor:pointer;color:#fff;flex:none;position:relative;
+  background:linear-gradient(145deg,rgba(255,255,255,.22),rgba(255,255,255,.07));box-shadow:inset 0 1px 0 rgba(255,255,255,.4),inset 0 0 0 1px rgba(255,255,255,.12);
+  transition:transform .18s var(--spring),background .15s,box-shadow .15s}
+.btn:hover{transform:scale(1.07);background:linear-gradient(145deg,rgba(255,255,255,.34),rgba(255,255,255,.12))}
+.btn:active{transform:scale(.92)}
+.btn.on{background:var(--acc,#fff);color:var(--onacc,#14161f);box-shadow:0 6px 18px rgba(0,0,0,.3)}
+.btn.sm{width:32px;height:32px}.btn.sm .i{width:15px;height:15px}
+.btn.lg{width:48px;height:48px}.btn.lg .i{width:20px;height:20px}
+.btn .ring{position:absolute;inset:-2px;width:calc(100% + 4px);height:calc(100% + 4px);transform:rotate(-90deg);pointer-events:none}
+.btn .ring circle{fill:none;stroke:#ff6b6b;stroke-width:2.5;stroke-linecap:round;stroke-dasharray:140;stroke-dashoffset:140}
+.btn.hold .ring circle{stroke-dashoffset:0;transition:stroke-dashoffset var(--hold,1s) linear}
+
+/* wsuwanie: tylko transform i opacity, bez przeliczania ukladu */
+.slide{transition:transform calc(.26s*var(--k)) var(--ease),opacity calc(.18s*var(--k)) ease;will-change:transform,opacity}
+.rise{opacity:0;transform:translateY(8px);transition:opacity calc(.2s*var(--k)) ease,transform calc(.28s*var(--k)) var(--ease)}
+body.open .rise{opacity:1;transform:none;transition-delay:calc(var(--i,0)*12ms*var(--k))}
+body:not(.open) .slide,body:not(.open) .rise{transition-duration:calc(.14s*var(--k));transition-delay:0s}
+
+h3{font-size:11px;letter-spacing:.16em;text-transform:uppercase;opacity:.55;font-weight:600;margin:16px 6px 8px}
+.row{display:flex;align-items:center;gap:12px;padding:7px 10px;border-radius:16px;cursor:pointer;border:1px solid transparent;transition:background .12s}
+.row:hover{background:rgba(255,255,255,.1)}
+.row.sel{background:color-mix(in srgb,var(--acc) 22%,rgba(255,255,255,.1));border-color:color-mix(in srgb,var(--acc) 55%,transparent);box-shadow:inset 0 1px 0 rgba(255,255,255,.26)}
+.ic{width:36px;height:36px;border-radius:11px;display:grid;place-items:center;flex:none;overflow:hidden;font:700 15px "Segoe UI",sans-serif;color:#14161f;background:rgba(255,255,255,.9)}
+.ic img{width:30px;height:30px;object-fit:contain;filter:drop-shadow(0 2px 5px rgba(0,0,0,.35))}
+.ic.has{background:rgba(255,255,255,.07)!important;box-shadow:inset 0 0 0 1px rgba(255,255,255,.1)}
+.ic.sym{background:rgba(255,255,255,.14);color:#fff;font-weight:400}.ic.sym .i{width:18px;height:18px}
+.txt{flex:1;min-width:0}.nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sub{font-size:11px;opacity:.55;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+.chip{font-size:10px;letter-spacing:.1em;text-transform:uppercase;opacity:.42;flex:none}
+.tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.tile{display:flex;flex-direction:column;align-items:center;gap:7px;padding:11px 2px 9px;border-radius:18px;cursor:pointer;transition:background .12s,transform .18s var(--spring)}
+.tile:hover{background:rgba(255,255,255,.12);transform:translateY(-2px)}.tile:active{transform:scale(.94)}
+.tile .ic{width:46px;height:46px;border-radius:14px}.tile .ic img{width:38px;height:38px}
+.tile{min-width:0}.tile span{font-size:11px;text-align:center;opacity:.85;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pill{display:inline-flex;align-items:center;gap:7px;padding:8px 13px;border-radius:99px;cursor:pointer;font-size:12px;
+  background:linear-gradient(145deg,rgba(255,255,255,.17),rgba(255,255,255,.05));box-shadow:inset 0 1px 0 rgba(255,255,255,.3),inset 0 0 0 1px rgba(255,255,255,.1);transition:transform .18s var(--spring),background .12s}
+.pill:hover{background:rgba(255,255,255,.22);transform:translateY(-1px)}.pill:active{transform:scale(.95)}.pill .i{width:15px;height:15px}
+.scroll{overflow-y:auto}.scroll::-webkit-scrollbar{width:5px}.scroll::-webkit-scrollbar-thumb{background:rgba(255,255,255,.2);border-radius:3px}
+
+/* odtwarzacz */
+.np{padding:12px}.np .top{display:flex;gap:12px;align-items:center}
+.cover{width:64px;height:64px;border-radius:15px;background:#222 center/cover;flex:none;box-shadow:0 8px 20px rgba(0,0,0,.4)}
+.np .t{font-weight:650;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.np .a{font-size:12px;opacity:.65;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ctl{display:flex;gap:6px;align-items:center;margin-top:10px;justify-content:center}
+.seek{height:5px;border-radius:5px;background:rgba(255,255,255,.18);margin-top:12px;cursor:pointer;position:relative}
+.seek i{position:absolute;left:0;top:0;bottom:0;width:0;background:#fff;border-radius:5px}
+.times{display:flex;justify-content:space-between;font-size:10px;opacity:.5;margin-top:5px;font-variant-numeric:tabular-nums}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:30px;background:transparent;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:8px;border-radius:8px;background:linear-gradient(90deg,var(--acc,#fff) var(--p,50%),rgba(255,255,255,.2) var(--p,50%))}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;border-radius:50%;background:#fff;margin-top:-6px;box-shadow:0 3px 10px rgba(0,0,0,.4);transition:transform .15s var(--spring)}
+input[type=range]:active::-webkit-slider-thumb{transform:scale(1.18)}
+
+/* claude */
+.cl{display:flex;align-items:center;gap:12px;padding:12px 14px}
+.dot{width:10px;height:10px;border-radius:50%;background:#7a7f8c;flex:none}
+.dot.work{background:#6dffa8;box-shadow:0 0 12px 2px rgba(109,255,168,.7)}
+.btn>svg,.scb>*,.it>*,.tile>*{pointer-events:none}
+
+/* przy wylaczonej przezroczystosci szklo prawie znika, zostaje krawedz; przy 0 soczewki krawedz jest plaska */
+html,body{overflow:clip!important}
+.offb{padding:14px;white-space:normal}.offb .ot{font-weight:650;font-size:14px}.offb .od{font-size:12px;opacity:.7;margin:4px 0 12px;line-height:1.45}.offb .oa{display:flex;gap:8px;justify-content:flex-end}
+.pill.red{background:#ff5d5d;color:#1a0606;font-weight:600}.pill.red:hover{background:#ff7676}
+.pill.pri{background:var(--acc,#fff);color:var(--onacc,#14161f);font-weight:600}.pill.pri:hover{background:var(--acc,#fff);filter:brightness(1.1)}

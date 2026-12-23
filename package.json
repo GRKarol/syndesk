@@ -1,0 +1,146 @@
+{
+  "name": "syndesk",
+  "version": "1.4.0",
+  "description": "SynDesk: pulpit ze szklanymi panelami, widzetami i kolorami z tapety. Windows 11, Linux, macOS",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/*.test.js",
+    "installer": "electron-builder --win nsis --x64 --publish never",
+    "smoke": "node test/smoke.js",
+    "dist:win": "electron-builder --win nsis --publish never",
+    "dist:linux": "electron-builder --linux AppImage --publish never",
+    "dist:mac": "electron-builder --mac dmg zip --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.7.0",
+    "electron-builder": "26.18.0"
+  },
+  "dependencies": {
+    "koffi": "^3.5.0"
+  },
+  "author": "SynDesk",
+  "build": {
+    "appId": "app.syndesk.desktop",
+    "productName": "SynDesk",
+    "copyright": "SynDesk",
+    "asar": false,
+    "npmRebuild": false,
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico",
+      "files": [
+        "*.js",
+        "*.html",
+        "glass.css",
+        "assets/**/*",
+        "package.json",
+        "README.md",
+        "INSTRUKCJA.md",
+        "INSTRUKCJA-AI.md",
+        "skill/**/*",
+        "node_modules/**/*",
+        "!node_modules/koffi/{src,doc,vendor,lib}/**/*.{cc,cpp,c,hh,h,inc,S,asm}",
+        "attach.ps1",
+        "lockimg.ps1",
+        "media.ps1",
+        "phone.ps1",
+        "sysd.ps1",
+        "taskbar.ps1",
+        "shell.ps1",
+        "SynDesk taskbar.vbs",
+        "Przywroc Windows.bat",
+        "!node_modules/@koromix/koffi-{linux,darwin,freebsd,openbsd,musl}*/**"
+      ]
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "allowElevation": false,
+      "include": "build/installer.nsh",
+      "artifactName": "SynDesk-Setup-${version}.exe",
+      "shortcutName": "SynDesk",
+      "createDesktopShortcut": false,
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": false,
+      "installerLanguages": [
+        "pl_PL",
+        "en_US"
+      ],
+      "language": "1045"
+    },
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "category": "Utility",
+      "icon": "build/icons",
+      "executableName": "syndesk",
+      "synopsis": "Glass desktop with widgets",
+      "artifactName": "SynDesk-${version}-${arch}.AppImage",
+      "files": [
+        "*.js",
+        "*.html",
+        "glass.css",
+        "assets/**/*",
+        "package.json",
+        "README.md",
+        "INSTRUKCJA.md",
+        "INSTRUKCJA-AI.md",
+        "skill/**/*",
+        "node_modules/**/*",
+        "!node_modules/koffi/{src,doc,vendor,lib}/**/*.{cc,cpp,c,hh,h,inc,S,asm}",
+        "!assets/cursors/**",
+        "!node_modules/@koromix/koffi-{win32,freebsd,openbsd,musl,darwin}*/**"
+      ]
+    },
+    "mac": {
+      "target": [
+        "dmg",
+        "zip"
+      ],
+      "category": "public.app-category.utilities",
+      "icon": "build/icon-1024.png",
+      "identity": "-",
+      "artifactName": "SynDesk-${version}-${arch}.${ext}",
+      "files": [
+        "*.js",
+        "*.html",
+        "glass.css",
+        "assets/**/*",
+        "package.json",
+        "README.md",
+        "INSTRUKCJA.md",
+        "INSTRUKCJA-AI.md",
+        "skill/**/*",
+        "node_modules/**/*",
+        "!node_modules/koffi/{src,doc,vendor,lib}/**/*.{cc,cpp,c,hh,h,inc,S,asm}",
+        "!assets/cursors/**",
+        "!node_modules/@koromix/koffi-{win32,freebsd,openbsd,musl,linux}*/**"
+      ],
+      "extendInfo": {
+        "LSUIElement": true,
+        "NSAppleEventsUsageDescription": "SynDesk controls Spotify and Music and shuts the computer down when you ask.",
+        "NSDesktopFolderUsageDescription": "SynDesk searches file names on your Desktop.",
+        "NSDocumentsFolderUsageDescription": "SynDesk searches file names in your Documents.",
+        "NSDownloadsFolderUsageDescription": "SynDesk searches file names in your Downloads."
+      },
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false
+    }
+  },
+  "private": true,
+  "license": "UNLICENSED",
+  "desktopName": "syndesk.desktop"
+}

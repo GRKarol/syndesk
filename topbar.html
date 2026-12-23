@@ -1,0 +1,143 @@
+<!doctype html><html lang="pl"><head><meta charset="utf-8"><link rel="stylesheet" href="glass.css">
+<style>
+#card{position:absolute;left:50%;top:8px;width:780px;margin-left:-390px;border-radius:22px;transform:translateY(-130%);opacity:0;transform-origin:50% 0;
+  transition:transform var(--dur,260ms) var(--ez,var(--ease)),opacity calc(var(--dur,260ms)*.7) ease,filter var(--dur,260ms) ease!important;will-change:transform,opacity}
+body:not(.open) #card{transition-duration:calc(var(--dur,260ms)*.65),calc(var(--dur,260ms)*.5),calc(var(--dur,260ms)*.5)!important;transition-timing-function:cubic-bezier(.4,0,1,1),ease,ease!important}
+body[data-an=spring]{--ez:cubic-bezier(.3,1.45,.55,1)}
+body[data-an=fade] #card{transform:translateY(-10px)}
+body[data-an=scale] #card{transform:translateY(-12px) scale(.9)}
+body[data-an=blur] #card{transform:translateY(-24px);filter:blur(16px)}
+body.open #card{transform:none!important;opacity:1;filter:none}
+.bar{display:flex;align-items:center;gap:6px;height:42px;padding:0 10px 0 16px}
+.tm{display:flex;align-items:baseline;gap:8px;cursor:pointer;padding:4px 8px;border-radius:12px}.tm:hover{background:rgba(255,255,255,.1)}
+#time{font:650 16px "Segoe UI Variable Display","Segoe UI",sans-serif}#dt{font-size:11px;opacity:.6}
+.wxs{font-size:12px;opacity:.8;margin-left:4px}
+.sp{flex:1}
+.ib{height:32px;min-width:32px;padding:0 9px;border-radius:12px;display:flex;align-items:center;gap:6px;cursor:pointer;font-size:12px;transition:background .12s,transform .15s var(--spring)}
+.ib:hover{background:rgba(255,255,255,.14)}.ib:active{transform:scale(.92)}.ib .i{width:16px;height:16px}.ib.off{opacity:.45}
+.ib{position:relative}.ib .bdg{position:absolute;right:1px;top:1px;min-width:15px;height:15px;padding:0 4px;border-radius:9px;background:var(--acc);color:var(--onacc,#111);font:700 10px/15px "Segoe UI",sans-serif;text-align:center}
+.sep{width:1px;height:18px;background:rgba(255,255,255,.18);margin:0 4px}
+/* okienko pod ikona */
+#pp{position:absolute;top:58px;width:318px;border-radius:20px;opacity:0;visibility:hidden;transform:translateY(-8px) scale(.98);transform-origin:50% 0;transition:opacity .14s ease,transform .2s var(--ease),visibility 0s .16s}
+body.open #pp.on{opacity:1;visibility:visible;transform:none;transition-delay:0s}
+#pp .in{padding:14px}#pp h3{margin:0 0 10px 2px}.ib.act{background:color-mix(in srgb,var(--acc) 40%,rgba(255,255,255,.12))}
+.big{display:flex;align-items:center;gap:12px;margin-bottom:12px}.big .i{width:26px;height:26px}.big b{display:block;font-size:20px;font-weight:650;line-height:1.1}.big span{font-size:12px;opacity:.65}
+.lnk{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.tg{position:relative;width:42px;height:24px;border-radius:99px;background:rgba(255,255,255,.2);cursor:pointer;margin-left:auto;flex:none;transition:background .15s}.tg::after{content:"";position:absolute;left:3px;top:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:left .15s}.tg.on{background:var(--acc)}.tg.on::after{left:21px;background:var(--onacc,#111)}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;text-align:center;font-size:12px}.cal i{font-style:normal;opacity:.45;font-size:10px;padding:4px 0}.cal b{font-weight:500;padding:6px 0;border-radius:10px}.cal b.o{opacity:.25}.cal b.t{background:var(--acc);color:var(--onacc,#111);font-weight:700}
+.calh{display:flex;align-items:center;gap:6px;margin-bottom:6px}.calh b{flex:1;font-size:14px;text-transform:capitalize}.calh .btn{width:28px;height:28px}.calh .btn .i{width:12px;height:12px}
+#drawer{display:grid;grid-template-rows:0fr;transition:grid-template-rows .3s var(--ease)}
+#drawer.on{grid-template-rows:1fr}
+#dIn{overflow:hidden;min-height:0}
+.dgrid{display:grid;grid-template-columns:1.1fr 1fr;gap:12px;padding:6px 14px 14px}
+.box{padding:12px;border-radius:18px;background:rgba(255,255,255,.07)}
+.nt{padding:7px 8px;border-radius:12px;display:flex;gap:10px}.nt:hover{background:rgba(255,255,255,.08)}.nt .ap{font-size:10px;letter-spacing:.1em;text-transform:uppercase;opacity:.5}.nt .tt{font-weight:600;font-size:13px;margin-top:1px}.nt .bd{font-size:11.5px;opacity:.7;margin-top:1px;display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}.nt .ago{font-size:10px;opacity:.45;flex:none}
+.mk{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}.mkc{padding:7px 9px;border-radius:12px;background:rgba(255,255,255,.06)}.mkc .n{font-size:10px;opacity:.6;display:flex;justify-content:space-between}.mkc .v{font-weight:600;font-size:12.5px;margin-top:1px}.mkc svg{width:100%;height:20px;display:block;margin-top:2px}.up{color:#7dffa8}.dn{color:#ff8a8a}
+.tray{display:flex;flex-wrap:wrap;gap:8px}.tray .ic{width:34px;height:34px;border-radius:11px;cursor:pointer}.tray .ic img{width:26px;height:26px}
+.sl{display:flex;align-items:center;gap:10px}.sl .i{width:16px;height:16px;opacity:.85;flex:none;cursor:pointer}.sl b{font-weight:500;font-size:11px;opacity:.7;width:28px;text-align:right}
+.empty{opacity:.5;font-size:12px;padding:6px}
+h3{margin:0 0 8px 4px}.nt .nx{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;opacity:0;flex:none;cursor:pointer;transition:opacity .12s,background .12s}.nt:hover .nx{opacity:.75}.nt .nx:hover{background:rgba(255,90,90,.55);opacity:1}.nt .nx .i{width:12px;height:12px}
+</style></head><body>
+<div id="card" class="glass" data-acc="1">
+  <div class="bar">
+    <div class="tm" id="tm"><span id="time">--:--</span><span id="dt"></span></div><span class="wxs" id="wxs"></span>
+    <div class="sp"></div>
+    <div class="ib" id="bMore" title="Więcej: powiadomienia, rynki, ikony w tle"></div>
+    <div class="ib" id="bBell" title="Powiadomienia"></div><div class="sep"></div>
+    <div class="ib" id="bBat" title="Bateria i jasność"></div><div class="ib" id="bWifi" title="Wi-Fi"></div><div class="ib" id="bBt" title="Bluetooth"></div><div class="ib" id="bVol" title="Dźwięk"></div>
+    <div class="sep"></div>
+    <div class="ib" id="bPw" title="Wyłącz komputer"></div>
+  </div>
+  <div id="drawer"><div id="dIn"><div class="dgrid">
+    <div><div class="box"><div style="display:flex;align-items:center;justify-content:space-between"><h3>Powiadomienia</h3><span class="pill" id="nClr" style="padding:4px 10px;font-size:11px;margin:0 0 8px">Wyczyść wszystko</span></div><div id="nts" class="scroll" style="max-height:300px"><div class="empty">Ładuję…</div></div></div>
+      <div class="box" style="margin-top:12px"><h3>Działa w tle</h3><div class="tray" id="tray"><div class="empty">Ładuję…</div></div></div></div>
+    <div><div class="box"><div style="display:flex;align-items:center;justify-content:space-between"><h3>Rynki</h3><span class="pill" id="mkEd" style="padding:4px 10px;font-size:11px;margin:0 0 8px">Zmień</span></div><div class="mk" id="mk"><div class="empty">Ładuję…</div></div></div>
+      <div class="box" style="margin-top:12px"><div class="sl"><span id="iVol"></span><input type="range" id="rVol" min="0" max="100"><b id="vVol">0</b></div><div class="sl"><span id="iBr"></span><input type="range" id="rBr" min="1" max="100"><b id="vBr">0</b></div></div></div>
+  </div></div></div>
+</div>
+<div id="pp" class="glass"><div class="in"></div></div>
+<script src="palette.js"></script><script src="icons.js"></script><script src="common.js"></script><script src="i18n.js"></script>
+<script>
+let S=null,drag=false,open=false,drawerOn=false,mk=[],tick0=0;
+const put=(id,html)=>$(id).innerHTML=html;
+put('bMore',svg('spark').replace(/<path[^>]*\/?>(<\/path>)?/,'<path d="M6 9l6 6 6-6"/>'));const bell=n=>put('bBell',svg('bell')+(n>0?`<span class="bdg">${n}</span>`:''));bell(0);put('bPw',svg('power'));
+put('iVol',svg('vol'));put('iBr',svg('sun'));
+function tick(){const d=new Date();$('time').textContent=hhmm(d);$('dt').textContent=dn().d2[d.getDay()]+' '+d.getDate()+' '+dn().ms[d.getMonth()]}
+function paintSys(){
+  if(!S)return;
+  put('bBat',S.hasBatt?svg(S.charging?'bolt':'batt')+S.batt+'%':svg('batt'));
+  put('bWifi',svg(S.wifi==='On'&&S.wifiConn?'wifi':'wifioff'));$('bWifi').classList.toggle('off',S.wifi!=='On');
+  put('bBt',svg('bt'));$('bBt').classList.toggle('off',S.bt!=='On');
+  put('bVol',svg(S.mute||S.vol===0?'volx':'vol')+S.vol);
+  if(!drag){setR($('rVol'),S.vol);setR($('rBr'),S.bright);$('rBr').parentNode.style.display=S.bright>=0?'':'none'}
+  if(['bat','wifi','bt','vol'].includes(pop)&&!drag)drawPop()
+}
+function setR(r,v){if(v==null||v<0)return;r.value=v;r.style.setProperty('--p',((v-r.min)/(r.max-r.min)*100)+'%');(r.id==='rVol'?$('vVol'):$('vBr')).textContent=Math.round(v)}
+async function pull(){S=await api.sys();paintSys()}
+function ago(t){const m=Math.round((Date.now()-t)/60000);return m<1?T('teraz','now'):m<60?m+' min':m<1440?Math.round(m/60)+T(' godz.',' h'):Math.round(m/1440)+T(' dn.',' d')}
+let nts=[];
+async function pullN(){nts=(await api.notifs()||[]).filter(x=>!x.err);paintN()}
+const ntHtml=()=>nts.length?nts.map((x,i)=>`<div class="nt"><div style="flex:1;min-width:0"><div class="ap">${esc(x.app)} · ${ago(x.t)}</div><div class="tt">${x.hid?T('Nowe powiadomienie','New notification'):esc(x.title)}</div>${x.body?`<div class="bd">${esc(x.body)}</div>`:''}</div><div class="nx" data-n="${i}" title="Usuń">${svg('x')}</div></div>`).join(''):'<div class="empty">Brak powiadomień</div>';
+function bindN(root){root.querySelectorAll('[data-n]').forEach(e=>e.onclick=()=>{const x=nts[+e.dataset.n];if(!x)return;api.notifHide(x.key);e.closest('.nt').animate([{opacity:1,transform:'none'},{opacity:0,transform:'translateX(30px)'}],{duration:180}).onfinish=()=>{nts=nts.filter(q=>q!==x);paintN()}})}
+function paintN(){put('nts',ntHtml());$('nClr').style.display=nts.length?'':'none';bindN($('nts'));if(pop==='notif')drawPop();fit()}
+const spark=pts=>{const mn=Math.min(...pts),mx=Math.max(...pts),r=mx-mn||1;return pts.map((v,i)=>`${(i/(pts.length-1)*100).toFixed(1)},${(20-(v-mn)/r*16-2).toFixed(1)}`).join(' ')};
+const fmtN=(v,c)=>c+(v>=1000?Math.round(v).toLocaleString('pl-PL'):v.toFixed(v<10?3:2).replace('.',','));
+async function pullM(){mk=await api.markets()||[];put('mk',mk.length?mk.map(m=>`<div class="mkc"><div class="n"><span>${esc(m.n)}</span><span class="${m.chg>=0?'up':'dn'}">${m.chg>=0?'+':''}${m.chg.toFixed(1).replace('.',',')}%</span></div><div class="v">${fmtN(m.last,m.cur)}</div><svg viewBox="0 0 100 20" preserveAspectRatio="none"><polyline points="${spark(m.pts)}" fill="none" stroke="${m.rng>=0?'#7dffa8':'#ff8a8a'}" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg></div>`).join(''):'<div class="empty">Brak danych (offline?)</div>');fit()}
+async function pullT(){const t=await api.tray()||[];put('tray',t.length?t.map((x,i)=>`<div data-t="${i}" title="${esc(x.name)}">${icHtml(x)}</div>`).join(''):'<div class="empty">Brak rozpoznanych programów</div>');fillIcons($('tray'),t);$('tray').querySelectorAll('[data-t]').forEach(e=>e.onclick=()=>api.openItem(t[+e.dataset.t],'open',''))}
+// wysokosc okna, ktora "nalezy" do paska (main.js pilnuje po niej odjechania myszka)
+function fit(){const f=()=>{api.topSize(Math.max($('card').offsetHeight,pop?$('pp').offsetTop+$('pp').offsetHeight-8:0)+24);layoutGlassForce()};f();clearTimeout(fit.t);fit.t=setTimeout(f,340)}
+/* ---------- jedno okienko naraz: szuflada "more" albo male okienko pod ikona ---------- */
+let pop='',btT=0;
+const BTN={more:'bMore',notif:'bBell',bat:'bBat',wifi:'bWifi',bt:'bBt',vol:'bVol',pw:'bPw',cal:'tm'};
+function setPop(k){
+  k=k===pop?'':k;if(k===pop)return;pop=k;drag=false;drawerOn=k==='more';$('drawer').classList.toggle('on',drawerOn);
+  for(const q in BTN)$(BTN[q]).classList.toggle('act',q===k&&q!=='cal');
+  const small=k&&k!=='more';$('pp').classList.toggle('on',!!small);api.topPop(!!k);
+  if(k==='notif'||drawerOn)api.isleSeen();
+  if(drawerOn){pullN();pullM();pullT()}
+  if(small){calM=0;drawPop();if(k==='notif')pullN();
+    const r=$(BTN[k]).getBoundingClientRect(),c=$('card').getBoundingClientRect(),w=$('pp').offsetWidth;$('pp').style.left=Math.max(c.left,Math.min(c.right-w,r.left+r.width/2-w/2))+'px'}
+  fit()}
+let calM=0;
+const lnk=(u,n)=>`<span class="pill" data-u="${u}">${n}</span>`;
+function slider(id,ic,v){return `<div class="sl"><span data-mute="${id}">${svg(ic)}</span><input type="range" id="${id}" min="${id==='pBr'?1:0}" max="100" value="${v}" style="--p:${v}%"><b>${v}</b></div>`}
+function drawPop(){
+  const P=$('pp');let h='';const s=S||{};
+  if(!S&&['bat','wifi','bt','vol'].includes(pop))h=`<div class="empty">${T('Sprawdzam…','Checking…')}</div>`;else
+  if(pop==='notif')h=`<div style="display:flex;align-items:center;justify-content:space-between"><h3>${T('Powiadomienia','Notifications')}</h3>${nts.length?`<span class="pill" data-clr style="padding:4px 10px;font-size:11px;margin:0 0 8px">${T('Wyczyść','Clear')}</span>`:''}</div><div class="scroll" id="pNts" style="max-height:290px">${ntHtml()}</div><div class="lnk">${lnk('ms-settings:notifications',T('Ustawienia powiadomień','Notification settings'))}</div>`;
+  else if(pop==='bat'){const m=s.mins>0?Math.round(s.mins/60):0;h=`<div class="big">${svg(s.charging?'bolt':'batt')}<div><b>${s.hasBatt?s.batt+'%':T('Zasilanie sieciowe','Mains power')}</b><span>${!s.hasBatt?T('Ten komputer nie ma baterii','This computer has no battery'):s.charging?T('Podłączony do prądu','Plugged in'):m?T('Zostało ok. ','About ')+Math.floor(m/60)+' h '+m%60+' min'+T('',' left'):T('Na baterii','On battery')}</span></div></div>${s.bright>=0?slider('pBr','sun',s.bright):''}<div class="lnk"><span class="pill" data-c="lock">${svg('lock')}${T('Zablokuj','Lock')}</span><span class="pill" data-c="sleep">${svg('moon')}${T('Uśpij','Sleep')}</span>${lnk('ms-settings:powersleep',T('Ustawienia','Settings'))}</div>`}
+  else if(pop==='wifi'){const on=s.wifi==='On';h=`<div class="big">${svg(on&&s.wifiConn?'wifi':'wifioff')}<div><b>Wi-Fi</b><span>${!s.wifiOk?T('Brak karty Wi-Fi','No Wi-Fi adapter'):!on?T('Wyłączone','Off'):s.wifiConn?T('Połączono','Connected'):T('Włączone, bez połączenia','On, not connected')}${s.eth?T(' · kabel podłączony',' · cable connected'):''}</span></div>${s.wifiOk?`<div class="tg${on?' on':''}" data-r="wifi ${on?'off':'on'}"></div>`:''}</div><div class="lnk">${lnk('ms-settings:network-wifi',T('Wybierz sieć','Choose a network'))}</div>`}
+  else if(pop==='bt'){const on=s.bt==='On';h=`<div class="big">${svg('bt')}<div><b>Bluetooth</b><span>${!s.btOk?T('Brak Bluetooth','No Bluetooth'):on?T('Włączony','On'):T('Wyłączony','Off')}</span></div>${s.btOk?`<div class="tg${on?' on':''}" data-r="bluetooth ${on?'off':'on'}"></div>`:''}</div><div class="lnk">${lnk('ms-settings:bluetooth',T('Urządzenia','Devices'))}</div>`}
+  else if(pop==='vol')h=`<h3>${T('Dźwięk','Sound')}</h3>${slider('pVol',s.mute||!s.vol?'volx':'vol',s.vol||0)}<div class="lnk"><span class="pill" data-mt>${s.mute?T('Włącz dźwięk','Unmute'):T('Wycisz','Mute')}</span>${lnk('ms-settings:sound',T('Wybierz głośnik','Choose a speaker'))}</div>`;
+  else if(pop==='pw')h=offHtml();
+  else if(pop==='cal'){const n=new Date(),d=new Date(n.getFullYear(),n.getMonth()+calM,1),off=monthOff(d),wd=dn().d2;h=`<div class="calh"><b>${d.toLocaleDateString(LANG==='en'?'en-GB':'pl-PL',{month:'long',year:'numeric'})}</b><div class="btn" data-cm="-1">${svg('prev').replace('M6 5v14M19 5l-9 7 9 7z','M15 5l-7 7 7 7')}</div><div class="btn" data-cm="1">${svg('next').replace('M18 5v14M5 5l9 7-9 7z','M9 5l7 7-7 7')}</div></div><div class="cal">${weekDays().map(i=>`<i>${wd[i]}</i>`).join('')}${Array.from({length:42},(_,i)=>{const x=new Date(d.getFullYear(),d.getMonth(),1-off+i);return `<b class="${x.getMonth()!==d.getMonth()?'o':x.toDateString()===n.toDateString()?'t':''}">${x.getDate()}</b>`}).join('')}</div>`}
+  // .gbg/.gbg2 (tlo szkla) zostaja, podmieniam tylko tresc
+  const I=P.querySelector('.in');I.style.padding=pop==='pw'?0:'';I.innerHTML=h;
+  const q=x=>I.querySelectorAll(x);
+  q('[data-u]').forEach(e=>e.onclick=()=>api.settingsUri(e.dataset.u));
+  q('[data-c]').forEach(e=>e.onclick=()=>{api.topClose();api.openItem({type:'cmd',id:e.dataset.c,key:'cmd:'+e.dataset.c},'open','')});
+  q('[data-cm]').forEach(e=>e.onclick=()=>{calM+=+e.dataset.cm;drawPop()});
+  q('[data-r]').forEach(e=>e.onclick=async()=>{const [k,v]=e.dataset.r.split(' ');S[k==='wifi'?'wifi':'bt']=v==='on'?'On':'Off';paintSys();await api.sysCmd('radio '+e.dataset.r);clearTimeout(btT);btT=setTimeout(pull,1200)});
+  q('[data-mt]').forEach(e=>e.onclick=()=>api.sysCmd('mute').then(pull));
+  q('[data-clr]').forEach(e=>e.onclick=()=>{api.notifClear();nts=[];paintN()});
+  q('input[type=range]').forEach(r=>{const cmd=r.id==='pBr'?'bright ':'vol ';r.oninput=()=>{drag=true;r.style.setProperty('--p',r.value+'%');r.parentNode.querySelector('b').textContent=r.value;clearTimeout(r._t);r._t=setTimeout(()=>api.sysCmd(cmd+r.value),40)};r.onchange=()=>{clearTimeout(r._t);api.sysCmd(cmd+r.value);if(S)S[r.id==='pBr'?'bright':'vol']=+r.value;setTimeout(()=>{drag=false;pull()},600)}});
+  if(pop==='pw')bindOff(I,()=>setPop(''));if(pop==='notif')bindN($('pNts'));
+}
+for(const k in BTN)$(BTN[k]).onclick=()=>setPop(k);
+// klik w puste pole (pasek miedzy ikonami albo przezroczysta czesc okna) zamyka okienko, a bez okienka caly pasek
+document.addEventListener('pointerdown',e=>{const t=e.target;if(t.closest('#pp')||t.closest('#drawer')||t.closest('.ib')||t.closest('.tm'))return;if(pop)setPop('');else if(!t.closest('#card'))api.topClose()});
+document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;e.preventDefault();if(pop)setPop('');else api.topClose()});
+$('mkEd').onclick=()=>{api.topClose();api.openSettings()};
+$('nClr').onclick=()=>{api.notifClear();nts=[];paintN()};
+for(const [id,fn] of [['rVol',v=>'vol '+v],['rBr',v=>'bright '+v]]){const r=$(id);
+  r.oninput=()=>{drag=true;setR(r,+r.value);clearTimeout(r._t);r._t=setTimeout(()=>api.sysCmd(fn(r.value)),40)};r.onchange=()=>{api.sysCmd(fn(r.value));setTimeout(()=>drag=false,600)}}
+$('iVol').onclick=()=>api.sysCmd('mute').then(pull);
+function applyAnim(c){if(!c||!c.anim)return;const a=c.anim.top;document.body.dataset.an=a.type==='drop'?'slide':a.type;document.body.style.setProperty('--dur',a.dur+'ms')}
+api.getCfg().then(applyAnim);api.onCfg(applyAnim);
+api.onPanel(s=>{if(glassFromMsg(s))return;if(s==='open'){open=true;tick();requestAnimationFrame(()=>requestAnimationFrame(()=>document.body.classList.add('open')));setTimeout(()=>{pull();layoutGlass()},60);fit()}
+  else if(s==='close'){open=false;document.body.classList.remove('open');setPop('')}});
+api.onIsleCount(n=>{bell(n);if(open&&(pop==='notif'||drawerOn)){pullN();if(n)api.isleSeen()}});api.isleCount().then(bell);
+let wxCity=null,wxF=null;const wxPull=()=>api.weather().then(w=>{if(w)$('wxs').textContent=deg(w.temp)+'°'});setInterval(wxPull,20*60*1000);
+api.getCfg().then(c=>{wxCity=c.city;wxF=c.tempF;setTimeout(wxPull,50)});api.onCfg(c=>{if(c.city!==wxCity||c.tempF!==wxF){wxCity=c.city;wxF=c.tempF;setTimeout(wxPull,300)}});
+setInterval(()=>{if(open)pull()},5000);
+window.onLang=tick;loadGlass();tick();
+</script></body></html>

@@ -44,11 +44,25 @@
   }
   function up(s, w, h, W, H) { const o = new Float32Array(W * H), X = new Int32Array(W), F = new Float32Array(W); for (let x = 0; x < W; x++) { const u = Math.min(w - 1.001, Math.max(0, (x + .5) * w / W - .5)); X[x] = u; F[x] = u - X[x]; }
     for (let y = 0; y < H; y++) { const v = Math.min(h - 1.001, Math.max(0, (y + .5) * h / H - .5)), j = v | 0, g = v - j; for (let x = 0; x < W; x++) { const i = j * w + X[x], f = F[x]; o[y * W + x] = (s[i] * (1 - f) + s[i + 1] * f) * (1 - g) + (s[i + w] * (1 - f) + s[i + w + 1] * f) * g; } } return o; }
-  // maska z poziomu (w x h) do pelnej (W x H): srodek i tlo zostaja pewne, tylko pas przy krawedzi rozstrzyga kolor zdjecia
+  // maska z poziomu (w x h) do pelnej (W x H): srodek i tlo zostaja pewne, tylko pas przy krawedzi rozstrzyga kolor zdjecia.
+  // Prog powyzej polowy: maska konczy sie odrobine wewnatrz ksztaltu, wiec na zegarze nie zostaje ciemna obwodka z nieba
+  // domkniecie: male dziury i postrzepione szpary przy krawedzi (skala tego samego koloru co niebo) znikaja, sam obrys i wygladzenie zostaja
+  function close(a, W, H, r) {
+    const run = (src, step, len, lines, next, max) => { const out = new Uint8ClampedArray(src.length), q = new Int32Array(len);
+      for (let l = 0; l < lines; l++) { const b = l * next; let hd = 0, tl = 0; for (let i = 0; i < len + r; i++) { if (i < len) { const v = src[b + i * step]; while (tl > hd && (max ? src[b + q[tl - 1] * step] <= v : src[b + q[tl - 1] * step] >= v)) tl--; q[tl++] = i; } const c = i - r; if (c < 0) continue; while (q[hd] < c - r) hd++; out[b + c * step] = src[b + q[hd] * step]; } }
+      return out; };
+    for (const max of [true, false]) { a = run(a, 1, W, H, W, max); a = run(a, W, H, W, 1, max); } return a;
+  }
+  // tam, gdzie domkniecie cos zmienilo, krawedz jest wygladzana; reszta (dobra krawedz) zostaje bez zmian
+  function heal(o, W, H) {
+    const r = Math.max(1, Math.round(W / 320)), c = close(o, W, H, r), d = new Float32Array(o.length); for (let i = 0; i < d.length; i++) d[i] = c[i] - o[i];
+    const k = box(d, W, H, r * 2), s = box(box(Float32Array.from(c), W, H, r >> 1), W, H, r >> 1);
+    for (let i = 0; i < o.length; i++) { const w = Math.min(1, k[i] / 6); if (w > 0) o[i] = c[i] + (Math.min(255, Math.max(0, (s[i] - 127) * 2.2 + 127)) - c[i]) * w; } return o;
+  }
   function refine(m, w, h, half, hw, hh, full, W, H) {
     const p = up(Float32Array.from(m), w, h, hw, hh), k = guide(half, p, hw, hh, Math.max(4, Math.round(hw / 120)), 1e-4), K = k.map(c => up(c, hw, hh, W, H)), soft = up(box(Float32Array.from(m), w, h, 3), w, h, W, H), o = new Uint8ClampedArray(W * H);
-    for (let i = 0; i < o.length; i++) { const q = K[0][i] * full[i * 4] / 255 + K[1][i] * full[i * 4 + 1] / 255 + K[2][i] * full[i * 4 + 2] / 255 + K[3][i], s = soft[i]; let a = s > .97 ? 1 : s < .03 ? 0 : Math.min(1, Math.max(0, (q - .25) / .5)); a = a * a * (3 - 2 * a); o[i] = a * 255; }
-    return o;
+    for (let i = 0; i < o.length; i++) { const q = K[0][i] * full[i * 4] / 255 + K[1][i] * full[i * 4 + 1] / 255 + K[2][i] * full[i * 4 + 2] / 255 + K[3][i], s = soft[i]; let a = s > .97 ? 1 : s < .03 ? 0 : Math.min(1, Math.max(0, (q - .42) / .46)); a = a * a * (3 - 2 * a); o[i] = a * 255; }
+    return heal(o, W, H);
   }
-  const X = { norm, levels, refine, box, clean }; if (typeof module !== 'undefined' && module.exports) module.exports = X; else root.DM = X;
+  const X = { norm, levels, refine, close, box, clean }; if (typeof module !== 'undefined' && module.exports) module.exports = X; else root.DM = X;
 })(this);

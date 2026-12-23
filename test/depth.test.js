@@ -14,5 +14,9 @@ test('glebia: krawedz maski idzie za kolorem zdjecia', () => {
 });
 test('glebia: wynik z pamieci podrecznej, zmiana pliku go uniewaznia, dwie awarie koncza proby', () => {
   const t = fs.mkdtempSync(path.join(os.tmpdir(), 'dp-')), f = path.join(t, 'a.jpg'), dir = path.join(t, 'c'), d = new Depth({ dir, pkg: t }); fs.writeFileSync(f, 'x'); fs.mkdirSync(dir); assert.equal(d.get(f), null);
-  const k = d.id(f); fs.writeFileSync(path.join(dir, k + '.json'), '{"v":1,"levels":[]}'); assert.deepEqual(d.get(f), []); fs.writeFileSync(f, 'xy'); assert.equal(d.get(f), null); d.bad[d.id(f)] = 2; assert.deepEqual(d.get(f), []); fs.rmSync(t, { recursive: true });
+  const k = d.id(f); fs.writeFileSync(path.join(dir, k + '.json'), '{"v":2,"levels":[]}'); assert.deepEqual(d.get(f), []); fs.writeFileSync(f, 'xy'); assert.equal(d.get(f), null); d.bad[d.id(f)] = 2; assert.deepEqual(d.get(f), []); fs.rmSync(t, { recursive: true });
+});
+test('glebia: domkniecie zasypuje male dziury, a prosta krawedz zostaje na miejscu', () => {
+  const a = new Uint8ClampedArray(W * H); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) a[y * W + x] = y > 60 ? 255 : y === 60 ? 120 : 0; a[70 * W + 50] = 0; a[70 * W + 51] = 0;
+  const o = DM.close(a, W, H, 3); assert.equal(o[70 * W + 50], 255); for (let x = 0; x < W; x++) { assert.equal(o[59 * W + x], 0); assert.equal(o[60 * W + x], 120); }
 });

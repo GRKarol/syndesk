@@ -4,7 +4,7 @@ Instrukcja dla osoby, która ustawia wszystko sama. Jeśli wolisz zlecić to asy
 
 SynDesk zakłada na pulpit tapetę z zegarem, pogodą, muzyką i paskiem programów. Z lewej krawędzi ekranu wysuwa się panel z wyszukiwarką, z górnej pasek z głośnością, Wi-Fi i zasilaniem. Nie zmienia plików systemu i da się go wyłączyć jednym przyciskiem.
 
-Stan na wersję 1.5.1: Windows 11 to główny system, Linux działa w środowisku X11, a wersja na macOS nie była jeszcze uruchomiona na prawdziwym Macu.
+Stan na wersję 1.6.0: Windows 11 to główny system, Linux działa w środowisku X11, a wersja na macOS nie była jeszcze uruchomiona na prawdziwym Macu.
 
 ## 1. Instalacja
 
@@ -12,7 +12,7 @@ Wybierz swój system. Jeśli masz folder ze źródłami zamiast gotowej paczki, 
 
 ### Windows 11
 
-1. Uruchom `SynDesk-Setup-1.5.1.exe`.
+1. Uruchom `SynDesk-Setup-1.6.0.exe`.
 2. Instalator nie jest podpisany, więc Windows może pokazać okno „System Windows ochronił ten komputer”. Kliknij **Więcej informacji**, potem **Uruchom mimo to**. Zrób to tylko wtedy, gdy masz plik z zaufanego źródła.
 3. Instalator nie zadaje pytań i nie potrzebuje praw administratora. Po chwili SynDesk otworzy się sam.
 
@@ -21,9 +21,9 @@ Później uruchomisz go z menu Start, wpisując `SynDesk`.
 ### Linux
 
 1. Otwórz terminal w folderze z pobranym plikiem.
-2. Nadaj plikowi prawo do uruchamiania: `chmod +x SynDesk-1.5.1-*.AppImage`
-3. Uruchom go: `./SynDesk-1.5.1-x86_64.AppImage` (na procesorze ARM plik ma w nazwie `arm64`).
-4. Jeśli zobaczysz błąd o FUSE, uruchom tak: `APPIMAGE_EXTRACT_AND_RUN=1 ./SynDesk-1.5.1-x86_64.AppImage`
+2. Nadaj plikowi prawo do uruchamiania: `chmod +x SynDesk-1.6.0-*.AppImage`
+3. Uruchom go: `./SynDesk-1.6.0-x86_64.AppImage` (na procesorze ARM plik ma w nazwie `arm64`).
+4. Jeśli zobaczysz błąd o FUSE, uruchom tak: `APPIMAGE_EXTRACT_AND_RUN=1 ./SynDesk-1.6.0-x86_64.AppImage`
 
 Trzymaj plik w stałym miejscu, na przykład w `~/Aplikacje`. Autostart zapamiętuje jego ścieżkę, więc po przeniesieniu trzeba go wyłączyć i włączyć ponownie.
 
@@ -96,7 +96,10 @@ Własną tapetę dodasz w sekcji **Tapeta**, przyciskiem **Dodaj obrazy…**. Po
 1. Kliknij prawym przyciskiem pusty fragment pulpitu i wybierz **Edytuj pulpit**.
 2. U góry pojawi się pasek z widgetami. Kliknij nazwę, żeby dodać widget.
 3. Przeciągnij widget w wybrane miejsce. Po najechaniu na niego pojawiają się przyciski: minus i plus zmieniają rozmiar, koło zębate otwiera opcje, krzyżyk usuwa.
-4. Zegar ma dziewięć stylów, dwanaście czcionek i trzy kolory.
+4. Zegar ma 35 stylów, od cienkich cyfr przez tarcze i klapki po bilet z pogodą. Kliknij zębatkę przy zegarze w edycji pulpitu albo otwórz ustawienia, sekcja **Zegar**. Podgląd pokazuje każdy styl na Twojej tapecie, jedno kliknięcie go ustawia.
+   - Pod galerią są: czcionka (14), grubość, rozmiar, kolor, drugi kolor, gradient, widoczność, układ cyfr obok siebie albo jedna nad drugą, wyrównanie, sekundy, data, dzień tygodnia i pogoda. Widać tylko te, które dany styl obsługuje.
+   - Po zmianie stylu kolor, sekundy i data zostają. Czcionka, grubość i układ wracają do domyślnych nowego stylu.
+   - Masz kilka zegarów? W ustawieniach wybierzesz, który zmieniasz.
 5. Kliknij **Gotowe**.
 
 Przycisk **Dopasuj do tapety** rozmieści widgety sam, w spokojnych miejscach obrazu.

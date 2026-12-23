@@ -1,4 +1,4 @@
-<!doctype html><html lang="pl"><head><meta charset="utf-8"><link rel="stylesheet" href="glass.css">
+<!doctype html><html lang="pl"><head><meta charset="utf-8"><link rel="stylesheet" href="glass.css"><link rel="stylesheet" href="clock.css">
 <style>
 html,body{background:#000}
 #bg{position:fixed;inset:-2vh;background-size:cover;background-position:center}
@@ -6,29 +6,6 @@ html,body{background:#000}
 #stage{position:fixed;inset:0}
 .w{position:absolute;transform-origin:0 0;white-space:nowrap;width:max-content}
 .hide{display:none!important}
-/* zegar */
-.ck{display:block;font-family:var(--ff,"Bahnschrift","Segoe UI",sans-serif);color:var(--cc,#f4f4f4)}
-.ck .date{font-size:1.35vh;letter-spacing:.5em;opacity:.65;margin-top:1.3vh;padding-left:1vh;text-transform:uppercase}
-.ck-skew .clockbox{background:var(--cb,#f4f4f4);color:#0a0a0a;padding:1.1vh 3.6vh;transform:skewX(-14deg);box-shadow:0 .6vh 3vh rgba(0,0,0,.35);display:inline-block}
-.ck-skew .clockbox span{display:inline-block;transform:skewX(14deg);font-weight:700;font-size:4.6vh;letter-spacing:.02em}
-.ck-skew .day{font:900 16vh/.95 "Segoe UI Black","Syn Unbounded","Arial Black",sans-serif;letter-spacing:-.02em;color:#f4f2ec;text-shadow:0 1vh 4vh rgba(0,0,0,.4);margin-top:3.6vh}
-.ck-min .time{font-weight:200;font-size:15vh;line-height:1;letter-spacing:-.03em;text-shadow:0 1vh 5vh rgba(0,0,0,.35)}
-.ck-min .date{padding-left:.4vh}
-.ck-stack .time{font-weight:800;font-size:17vh;line-height:.82;letter-spacing:-.04em;text-shadow:0 1vh 5vh rgba(0,0,0,.35)}
-.ck-stack .time b{display:block;font-weight:inherit}.ck-stack .time b+b{color:var(--acc)}
-.ck-mono{font-family:var(--ff,"Cascadia Mono"),"Syn JetBrains",Consolas,monospace}.ck-mono .time{font-size:5vh;font-weight:400}.ck-mono .time:before{content:"λ ";color:var(--acc)}
-.ck-mono .date{letter-spacing:.2em;margin-top:.6vh;padding:0}
-.ck-pill{padding:1.4vh 3vh;border-radius:99px}.ck-pill .time{font-size:5.4vh;font-weight:600;letter-spacing:.01em}.ck-pill .date{text-align:center;margin-top:.4vh;padding:0}
-/* style z gotowych wygladow; --cx = odcien napisu */
-.ck.al-center{text-align:center}.ck.al-right{text-align:right}.ck.al-right .date{padding:0;margin-right:-.5em}
-.ck-giant .date{font-size:2.3vh;font-weight:500;letter-spacing:.3em;opacity:.9;margin:0 0 .4vh;padding:0 0 0 .5vh}.ck-giant.al-center .date{padding:0 0 0 .3em}
-.ck-giant .time{font-weight:700;font-size:34vh;line-height:.86;letter-spacing:-.015em}
-.ck-word .day{font-weight:500;font-size:17vh;line-height:1;letter-spacing:-.02em;text-shadow:0 .6vh 4vh rgba(0,0,0,.4)}.ck-word .day::first-letter{text-transform:uppercase}
-.ck-word .date{font-size:3vh;letter-spacing:.01em;text-transform:none;opacity:.88;margin-top:1.4vh;padding:0 0 0 .6vh}
-.ck-wide .day{font-weight:200;font-size:9.4vh;line-height:1;letter-spacing:.42em;margin-right:-.42em;text-transform:uppercase;text-shadow:0 .4vh 3vh rgba(0,0,0,.3)}
-.ck-wide .date{font-size:1.9vh;letter-spacing:.42em;margin:2vh -.42em 0 0;padding:0;opacity:.8}.ck-wide .time{font-size:2.5vh;font-weight:400;letter-spacing:.3em;margin:1.3vh -.3em 0 0}.ck-wide .time::before{content:"– ";opacity:.5}.ck-wide .time::after{content:" –";opacity:.5}
-.ck-date{display:flex;align-items:center;gap:3vh}.ck-date .num{font-weight:300;font-size:27vh;line-height:.95;letter-spacing:-.04em}
-.ck-date .dnm{font-size:5vh;font-weight:400;line-height:1.1}.ck-date .dnm::first-letter{text-transform:uppercase}.ck-date .date{font-size:2.4vh;letter-spacing:.01em;text-transform:none;padding:0;margin:.8vh 0 0;opacity:.75}.ck-date .time{font-size:3.4vh;font-weight:500;margin-top:1.6vh}
 /* pierwszy plan tapety (gora, wiezowce) nad zegarem */
 #fg{position:absolute;inset:-2vh;background-size:cover;background-position:center;-webkit-mask-size:cover;-webkit-mask-position:center;-webkit-mask-repeat:no-repeat;pointer-events:none;z-index:2;display:none;opacity:0;transition:opacity .7s ease}.lite #fg{transition:none}
 #stage.deep #fg{display:block}#stage.deep .w{z-index:3}#stage.deep .w.deepck{z-index:1}body.edit #fg{display:none!important}
@@ -133,6 +110,7 @@ body.edit #edbar{display:flex}#pop,#ctx{transform:scale(var(--pz,1));transform-o
 #pop{position:fixed;z-index:60;padding:14px;border-radius:22px;min-width:250px;max-width:330px;display:none;flex-direction:column;gap:12px;white-space:normal}
 #pop.on{display:flex}
 #pop{max-width:560px;gap:7px;padding:11px 14px}#pop>div{display:flex;align-items:center;gap:10px}#pop label{width:104px;flex:none;margin:0!important;white-space:normal}
+#pop.ckp{width:620px;max-width:620px;max-height:calc(94vh/var(--pz,1));overflow-y:auto}#pop.ckp>div{flex:none}#ckg{display:block!important;max-height:232px;overflow-y:auto;--gw:104px;padding:2px 4px 2px 2px}#cks{display:grid!important}#pop.ckp,#ckg{scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.35) transparent}
 #pop label{font-size:11px;letter-spacing:.12em;text-transform:uppercase;opacity:.55;display:block;margin-bottom:6px}
 .sg{display:flex;flex-wrap:wrap;gap:5px}.sg button{background:rgba(255,255,255,.1);color:#fff;border:0;border-radius:99px;padding:6px 12px;font:inherit;font-size:12px;cursor:pointer;transition:background .12s}
 .sg button:hover{background:rgba(255,255,255,.2)}.sg button.on{background:#fff;color:#14161f}
@@ -144,7 +122,7 @@ body.edit #edbar{display:flex}#pop,#ctx{transform:scale(var(--pz,1));transform-o
 <div id="ctx" class="glass sm" data-acc="1"></div>
 <div id="guides"></div>
 <div id="mkx"></div>
-<script src="palette.js"></script><script src="fit.js"></script><script src="icons.js"></script><script src="common.js"></script><script src="i18n.js"></script>
+<script src="palette.js"></script><script src="fit.js"></script><script src="icons.js"></script><script src="common.js"></script><script src="i18n.js"></script><script src="clock.js"></script><script src="clockui.js"></script>
 <script>
 const WXT=c=>wxText(c);
 const CLOUD='<svg viewBox="0 0 24 24"><path d="M7 18a4 4 0 0 1-.6-7.96A5.5 5.5 0 0 1 17 8.5a4.75 4.75 0 0 1 .5 9.5z"/></svg>';
@@ -152,9 +130,6 @@ const MODES=['Ostatnie','A–Z','Skróty'],modeN=()=>T(MODES[mode],['Recent','A�
 const TYPES={clock:'Zegar',weather:'Pogoda',wave:'Fala muzyki',music:'Muzyka',claude:'Claude',dock:'Pasek programów',perf:'Obciążenie',market:'Wykres giełdy',shortcuts:'Skróty',cal:'Kalendarz',world:'Czas na świecie',note:'Notatka'};
 const ONE=['dock','music','claude','wave','shortcuts','note'];
 const ZONES=[['America/New_York','Nowy Jork'],['America/Los_Angeles','Los Angeles'],['Europe/London','Londyn'],['Europe/Warsaw','Warszawa'],['Asia/Dubai','Dubaj'],['Asia/Tokyo','Tokio'],['Australia/Sydney','Sydney']];
-const FONTS={'Bahnschrift':'Bahnschrift','Segoe':'Segoe UI Variable Display','Mono':'Cascadia Mono','Serif':'Georgia','Black':'Segoe UI Black','Outfit':'Syn Outfit','Manrope':'Syn Manrope','Barlow':'Syn Barlow','Fraunces':'Syn Fraunces','Cormorant':'Syn Cormorant','JetBrains':'Syn JetBrains','Unbounded':'Syn Unbounded'};
-// na Linuksie i macOS nie ma czcionek Windows: podstawiamy najblizsze z pakietu
-const FALL={Bahnschrift:'Syn Barlow',Segoe:'Syn Manrope',Mono:'Syn JetBrains',Serif:'Syn Fraunces',Black:'Syn Unbounded'},CKW={skew:43.5,minimal:43.5,stack:43.5,mono:43.5,pill:38.9,giant:72.2,word:83.3,wide:114.8,date:64.8};
 const SYMS=[['btc','BTC'],['eth','ETH'],['^spx','S&P 500'],['^ndq','Nasdaq'],['eurpln','EUR/PLN'],['usdpln','USD/PLN'],['xauusd','Złoto']];
 let wxCity,cfg=null,wx=null,mk=[],edit=false,saveT=0,lastSave='';
 let items=[],sel=0,mode=0,homeData=null,allApps=null,lastWheel=0,drag=null;
@@ -166,29 +141,8 @@ function save(){clearTimeout(saveT);saveT=setTimeout(()=>{lastSave=JSON.stringif
 const PLUS=n=>svg(n).replace('M6 6l12 12M18 6L6 18','M12 5v14M5 12h14');
 
 /* ---------- widgety ---------- */
-const clockHtml=w=>clockIn(w).replace('<div class="ck',`<div${(w.o||{}).al&&w.o.al!=='left'?` style="min-width:${CKW[w.o.style||'skew']||40}vh"`:''} class="${(w.o||{}).al&&w.o.al!=='left'?'al-'+w.o.al+' ':''}ck`);
-const clockIn=w=>{const o=w.o||{},st=o.style||'skew',day=o.day!==false,date=o.date!==false,D=date?'<div class="date"></div>':'';
-  if(st==='skew')return `<div class="ck ck-skew"><div class="clockbox"><span class="time"></span></div>${D}${day?'<div class="day"></div>':''}</div>`;
-  if(st==='minimal')return `<div class="ck ck-min"><div class="time"></div>${D}</div>`;
-  if(st==='stack')return `<div class="ck ck-stack"><div class="time"><b></b><b></b></div>${D}</div>`;
-  if(st==='giant')return `<div class="ck ck-giant">${D}<div class="time"></div></div>`;
-  if(st==='word')return `<div class="ck ck-word"><div class="day"></div>${date?'<div class="date"></div>':''}</div>`;
-  if(st==='wide')return `<div class="ck ck-wide"><div class="day"></div>${D}<div class="time"></div></div>`;
-  if(st==='date')return `<div class="ck ck-date"><div class="num"></div><div><div class="dnm"></div>${D}<div class="time"></div></div></div>`;
-  if(st==='mono')return `<div class="ck ck-mono"><div class="time"></div>${D}</div>`;
-  return `<div class="ck ck-pill glass" data-acc="1"><div class="time"></div>${D}</div>`};
-function tickClock(el,w){const o=w.o||{},d=new Date(),hh=String(d.getHours()).padStart(2,'0'),mm=String(d.getMinutes()).padStart(2,'0'),ss=String(d.getSeconds()).padStart(2,'0'),h1=cfg&&cfg.h12?String(d.getHours()%12||12):hh;
-  const c=el.querySelector('.ck');if(!c)return;
-  const fk=FONTS[o.font]?o.font:o.style==='mono'?'Mono':'Bahnschrift';c.style.setProperty('--ff',`"${FONTS[fk]}","${FALL[fk]||'Segoe UI'}","Segoe UI",sans-serif`);
-  // bialy = domyslny, wtedy decyduje jasnosc tapety (body.dk); inne kolory ustawiam wprost
-  const col={acc:'var(--acc)',cream:'#fbeedb'}[o.color];for(const k of ['--cc','--cb'])if(col)c.style.setProperty(k,col);else c.style.removeProperty(k);
-  const en=LANG==='en',N2=dn(),t=c.querySelector('.time'),dt=c.querySelector('.date'),dy=c.querySelector('.day'),tm=h1+':'+mm+(o.sec?':'+ss:''),md=en?`${N2.m[d.getMonth()]} ${d.getDate()}`:`${d.getDate()} ${N2.m[d.getMonth()]}`;
-  if(o.style==='stack'){t.children[0].textContent=h1;t.children[1].textContent=mm}else if(t)t.textContent=tm;
-  if(o.style==='word'){dy.textContent=N2.dl[d.getDay()];if(dt)dt.textContent=md+'  ·  '+tm;return}
-  if(o.style==='date'){c.querySelector('.num').textContent=d.getDate();c.querySelector('.dnm').textContent=N2.dl[d.getDay()];if(dt)dt.textContent=en?`${N2.m[d.getMonth()]} ${d.getFullYear()}`:md+' '+d.getFullYear();return}
-  if(o.style==='wide'){dy.textContent=N2.dl[d.getDay()];if(dt)dt.textContent=(md+' '+d.getFullYear()).toUpperCase();return}
-  if(dt)dt.textContent=(o.style==='giant'?`${N2.dl[d.getDay()]}, ${md}`:`${N2.dl[d.getDay()]} ${md} ${d.getFullYear()}`).toUpperCase();
-  if(dy)dy.textContent=N2.d3[d.getDay()]}
+let wallU='';const clockX=()=>({en:LANG==='en',h12:cfg&&cfg.h12,sun:cfg&&cfg.weekSun,N:dn(),wx,deg,wxText});
+const tickClock=(el,w)=>SynClock.tick(el,w,clockX()),tickAll=()=>document.querySelectorAll('.w[data-t=clock]').forEach(el=>{const w=wget(el.dataset.id);if(w)tickClock(el,w)});
 function drawWx(){document.querySelectorAll('.w[data-t=weather] .wx').forEach(e=>{e.innerHTML=wx?CLOUD+`<div><b>${deg(wx.temp)}°</b><small><span class="up">↑${deg(wx.hi)}°</span> <span class="dn">↓${deg(wx.lo)}°</span></small><small>${WXT(wx.code)}</small></div>`:''});if(cfg&&wx&&!dg)fit()}
 const N=56;let waveKey='';
 const waveHtml=()=>'<div class="wave">'+'<i></i>'.repeat(N)+'</div>';
@@ -323,7 +277,7 @@ addEventListener('keydown',e=>{if(e.key==='Escape')closeMk()});
 const scHtml=()=>'<div class="scw glass" data-acc="1"></div>';
 function drawSc(){const el=document.querySelector('.w[data-t=shortcuts] .scw');if(!el)return;const sc=cfg.shortcuts||[];
   el.innerHTML=sc.map(s=>`<div class="scb" data-sc="${esc(s.id)}">${SynIcons.html(s)}<span>${esc(s.name)}</span></div>`).join('')+`<div class="scb" data-add><div class="ic sym">${PLUS('x')}</div><span>Dodaj</span></div>`;layoutGlass()}
-const HTML={clock:clockHtml,weather:w=>`<div class="wx${(w.o||{}).al==='right'?' r':''}"></div>`,wave:waveHtml,music:musicHtml,claude:clHtml,dock:dockHtml,perf:perfHtml,market:mkHtml,shortcuts:scHtml,cal:calHtml,world:worldHtml,note:noteHtml};
+const HTML={clock:SynClock.html,weather:w=>`<div class="wx${(w.o||{}).al==='right'?' r':''}"></div>`,wave:waveHtml,music:musicHtml,claude:clHtml,dock:dockHtml,perf:perfHtml,market:mkHtml,shortcuts:scHtml,cal:calHtml,world:worldHtml,note:noteHtml};
 
 /* ---------- render sceny ---------- */
 // Uklad nalezy do ekranu cfg.layoutAt; tu liczymy, jak ma wygladac na tym (fit.js). Zapisanych liczb nie ruszamy.
@@ -347,22 +301,23 @@ function render(){
     const oo=w.o||{};if(oo.bg&&oo.bg!=='glass')el.classList.add('bg-'+oo.bg);if(oo.ac&&ACC[oo.ac]){el.style.setProperty('--acc',ACC[oo.ac]);el.style.setProperty('--acc2',ACC[oo.ac]);el.style.setProperty('--acc3',ACC[oo.ac])}if(w.type==='wave'&&oo.wh)el.dataset.wh=oo.wh;
     el.innerHTML=`<div class="wc">${(HTML[w.type]||(()=>''))(w)}</div><div class="ed"><div class="btn" data-ed="min">${svg('x').replace('M6 6l12 12M18 6L6 18','M5 12h14')}</div><div class="btn" data-ed="plus">${PLUS('x')}</div><div class="btn" data-ed="opt">${svg('gear')}</div><div class="btn" data-ed="del">${svg('x')}</div></div>`;
     st.appendChild(el);ro.observe(el.firstChild)}
-  document.querySelectorAll('.w[data-t=clock]').forEach(el=>{const w=wget(el.dataset.id);if(w)tickClock(el,w)});
+  tickAll();
   drawFg();drawWx();drawMk();drawSc();drawCal();drawWorld();drawNote();paintCl();renderMedia();buildItems();perfTick();fit();
   setTimeout(layoutGlassForce,30);setTimeout(layoutGlassForce,400)}
 // zegar za pierwszym planem: maska z pakietu dziala tylko z tapeta, do ktorej powstala, i tylko bez przesuniecia calej sceny
 // Maski liczy program (depth.js) albo sa z pakietu. Tu decydujemy, czy zegar dalej da sie odczytac; jesli nie, zostaje z przodu.
 let fgMin=-1,fgKey=null,fgM={levels:[]},fgOn=-1,fgSeq=0;const MW=320;
-const deepOk=w=>{const o=w.o||{};return w.type==='clock'&&o.style!=='pill'&&(o.depth===undefined?cfg.depthAuto!==false:!!o.depth)};
+const deepOk=w=>w.type==='clock'&&SynClock.DEPTH_OK(w.o,cfg.depthAuto);
 async function lowMask(l){if(l.a)return l;const im=new Image();im.src=l.u;await im.decode();const h=Math.round(MW*im.naturalHeight/im.naturalWidth),c=document.createElement('canvas');c.width=MW;c.height=h;const x=c.getContext('2d',{willReadFrequently:true});x.imageSmoothingQuality='high';x.drawImage(im,0,0,MW,h);const d=x.getImageData(0,0,MW,h).data;l.a=new Uint8Array(MW*h);for(let i=0;i<l.a.length;i++)l.a[i]=d[i*4+3];l.h=h;return l}
 // pokrycie prostokata ekranu przez pierwszy plan (0-1); maska lezy na ekranie tak jak tapeta (cover)
 function cover(l,r){const e=SH*.02,bw=SW+2*e,bh=SH+2*e,k=Math.max(bw/MW,bh/l.h),ox=(bw-MW*k)/2-e,oy=(bh-l.h*k)/2-e;let s=0,n=0;const x0=(r.x-ox)/k,x1=(r.x+r.w-ox)/k,y0=(r.y-oy)/k,y1=(r.y+r.h-oy)/k,q=6;
   for(let i=0;i<q;i++)for(let j=0;j<q*2;j++){const x=x0+(x1-x0)*(i+.5)/q|0,y=y0+(y1-y0)*(j+.5)/(q*2)|0;n++;if(x>=0&&y>=0&&x<MW&&y<l.h)s+=l.a[y*MW+x]}return s/n/255}
 // prostokaty samych znakow (bez pustego miejsca nad i pod cyframi)
 const mctx=document.createElement('canvas').getContext('2d');
-function glyphs(el){const out=[],tw=document.createTreeWalker(el,NodeFilter.SHOW_TEXT),R=document.createRange();let n;while(n=tw.nextNode()){const cs=getComputedStyle(n.parentElement),fs=parseFloat(cs.fontSize);mctx.font=`${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+function glyphs(el){const out=[],tw=document.createTreeWalker(el,NodeFilter.SHOW_TEXT),R=document.createRange();let n;while(n=tw.nextNode()){if(n.parentElement.closest('svg'))continue;const cs=getComputedStyle(n.parentElement),fs=parseFloat(cs.fontSize);mctx.font=`${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
     for(let i=0;i<n.data.length;i++){if(/\s/.test(n.data[i]))continue;R.setStart(n,i);R.setEnd(n,i+1);const b=R.getBoundingClientRect();if(!b.width)continue;const m=mctx.measureText(cs.textTransform==='uppercase'?n.data[i].toUpperCase():n.data[i]),f=m.fontBoundingBoxAscent+m.fontBoundingBoxDescent||fs,k=b.height/f;
       out.push({x:b.left,w:b.width,y:b.top+(m.fontBoundingBoxAscent-m.actualBoundingBoxAscent)*k,h:Math.max(2,(m.actualBoundingBoxAscent+m.actualBoundingBoxDescent)*k),fs,c:n.data[i]})}}
+  el.querySelectorAll('[data-g]').forEach(e=>{const b=e.getBoundingClientRect();if(b.width)out.push({x:b.left,y:b.top,w:b.width,h:b.height,fs:b.height,c:'0'})});
   const mx=Math.max(0,...out.map(g=>g.fs));out.forEach(g=>g.big=g.fs>mx*.5);return out}
 function judge(l,g,o,held){const B=g.filter(q=>q.big&&/[\p{L}\p{N}]/u.test(q.c)),S=g.filter(q=>!q.big);if(!B.length)return 0;const ex=o.depth===true,tol=held?.07:0,cb=B.map(q=>cover(l,q)),cs=S.map(q=>cover(l,q)),ar=B.reduce((a,q)=>a+q.w*q.h,0),tot=cb.reduce((a,v,i)=>a+v*B[i].w*B[i].h,0)/ar,sm=cs.length?cs.reduce((a,v)=>a+v,0)/cs.length:0;
   if(Math.max(...cb)>(ex?.56:o.spot?.36:.43)+tol||tot>(ex?.42:.28)+tol||sm>.05+tol||Math.max(0,...cs)>(o.spot?.12:.3)+tol)return 0;if(o.spot&&B.some(q=>cover(l,{...q,h:q.h*.4})>.3))return 0;return tot>=.015?tot:0}
@@ -374,7 +329,7 @@ async function drawFg(){const wp=cfg.wallpaper||'',q=++fgSeq,ws=L().filter(deepO
   const C=ws.map(w=>({w,el:st.querySelector(`.w[data-id="${CSS.escape(w.id)}"]`)})).filter(c=>c.el&&!c.el.classList.contains('hide'));C.forEach(c=>c.g=glyphs(c.el.querySelector('.ck')||c.el));
   let best=null;fgM.levels.forEach((l,i)=>{const s=C.map(c=>fgM.hand&&(c.w.o||{}).depth===true?1:judge(l,c.g,c.w.o||{},fgOn===i)),t=s.reduce((a,v)=>a+v,0);if(t>0&&(!best||t>best.t+(fgOn===best.i?.05:0)))best={i,t,s}});
   window.fgInfo=best;if(!best)return off();
-  C.forEach((c,k)=>c.el.classList.toggle('deepck',best.s[k]>0));let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;C.forEach((c,k)=>{if(best.s[k])for(const g of c.g){x0=Math.min(x0,g.x);y0=Math.min(y0,g.y);x1=Math.max(x1,g.x+g.w);y1=Math.max(y1,g.y+g.h)}});
+  C.forEach((c,k)=>c.el.classList.toggle('deepck',best.s[k]>0));let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;C.forEach((c,k)=>{if(best.s[k])for(const g of [...c.g,(r=>({x:r.left,y:r.top,w:r.width,h:r.height}))(c.el.firstChild.getBoundingClientRect())]){x0=Math.min(x0,g.x);y0=Math.min(y0,g.y);x1=Math.max(x1,g.x+g.w);y1=Math.max(y1,g.y+g.h)}});
   // tylko okolica zegara: reszta ekranu nie musi byc skladana drugi raz
   const e=SH*.02,p=SH*.06;f.style.clipPath=`inset(${Math.max(0,y0-p+e)|0}px ${Math.max(0,SW-x1-p+e)|0}px ${Math.max(0,SH-y1-p+e)|0}px ${Math.max(0,x0-p+e)|0}px)`;
   const l=fgM.levels[best.i];f.style.backgroundImage=`url("${u}")`;f.style.webkitMaskImage=`url("${l.u}")`;f.style.filter=`brightness(${1-Math.min(.6,cfg.dim)})`+(cfg.blur?` blur(${cfg.blur}px)`:'');
@@ -395,7 +350,7 @@ function applyPos(){const st=$('stage');if(edit||!cfg.position||cfg.position==='
   const ws=[...st.querySelectorAll('.w:not(.hide)')].map(e=>e.firstChild.getBoundingClientRect()).filter(r=>r.width);if(!ws.length)return;const cur=new DOMMatrix(getComputedStyle(st).transform).m41||0;
   const l=Math.min(...ws.map(r=>r.left))-cur,R=Math.max(...ws.map(r=>r.right))-cur;const dx=cfg.position==='left'?SW*.04-l:SW*.96-R;st.style.transform=`translateX(${Math.round(dx)}px)`}
 function applyBase(){applyText();drawFg();setTimeout(applyPos,60);$('shade').style.opacity=Math.min(.6,cfg.dim);$('bg').style.filter=cfg.blur?`blur(${cfg.blur}px)`:'none';
-  api.wallUrl().then(u=>$('bg').style.backgroundImage=u?`url("${u}")`:'radial-gradient(circle at 30% 20%,#2b2b36,#0c0c10 70%)')}
+  api.wallUrl().then(u=>{wallU=u;$('bg').style.backgroundImage=u?`url("${u}")`:'radial-gradient(circle at 30% 20%,#2b2b36,#0c0c10 70%)'})}
 
 /* ---------- zdarzenia sceny ---------- */
 const stage=$('stage');
@@ -516,7 +471,7 @@ stage.addEventListener('pointermove',e=>{if(!dg)return;
 stage.addEventListener('pointerup',()=>{$('guides').innerHTML='';if(!dg)return;const d=dg;dg=null;if(d.nx!=null&&!settleW(d.w,d.el,d.nx,d.ny,1e9))Object.assign(d.w,d.was);d.el._pk='';if(d.nx!=null)save();fit();setTimeout(layoutGlassForce,30)});
 const seg=(label,key,opts,w)=>`<div><label>${label}</label><div class="sg">${opts.map(([v,n])=>`<button data-k="${key}" data-v="${v}" class="${String((w.o||{})[key]??opts[0][0])===String(v)?'on':''}">${n}</button>`).join('')}</div></div>`;
 function openPop(el,w){const o=w.o||{};let h='';
-  if(w.type==='clock'){h=seg('Styl','style',[['skew','Skos'],['minimal','Cienki'],['giant','Wielki'],['word','Słowo'],['wide','Szeroki'],['date','Data'],['stack','Stos'],['mono','Konsola'],['pill','Szkło']],w)+seg('Czcionka','font',Object.keys(FONTS).map(k=>[k,k]),w)+seg('Kolor','color',[['white','Biały'],['cream','Kremowy'],['acc','Akcent']],w)+seg('Wyrównanie','al',[['left','Do lewej'],['center','Do środka'],['right','Do prawej']],w)+(o.style!=='pill'?seg('Za pierwszym planem tapety','depth',cfg.depthAuto!==false?[[true,'Tak'],[false,'Nie']]:[[false,'Nie'],[true,'Tak']],w)+(deepOk(w)?`<div><div class="sg"><button data-a="spot">${T('Ustaw zegar przy krawędzi pierwszego planu','Place the clock at the foreground edge')}</button></div></div>`:''):'')+seg('Data','date',[[true,'Tak'],[false,'Nie']],w)+seg('Sekundy','sec',[[false,'Nie'],[true,'Tak']],w)+(!o.style||o.style==='skew'?seg('Dzień tygodnia','day',[[true,'Tak'],[false,'Nie']],w):'')}
+  if(w.type==='clock')h=`<div id="ckg"></div><div id="cks"></div>`+(deepOk(w)?`<div><div class="sg"><button data-a="spot">${T('Ustaw zegar przy krawędzi pierwszego planu','Place the clock at the foreground edge')}</button></div></div>`:'');
   else if(w.type==='weather')h=seg('Wyrównanie','al',[['left','Do lewej'],['right','Do prawej']],w);
   else if(w.type==='market')h=seg('Instrument','sym',mkCat.length?mkCat.map(m=>[m.id,m.n]):SYMS,w);
   else if(w.type==='wave')h=seg('Wysokość','wh',[['m','Średnia'],['s','Niska'],['l','Wysoka']],w);
@@ -525,7 +480,8 @@ function openPop(el,w){const o=w.o||{};let h='';
   else if(w.type==='world')h=seg('Miasto','tz',ZONES,w)+seg('Sekundy','sec',[[false,'Nie'],[true,'Tak']],w);
   if(w.type!=='wave'&&!(w.type==='clock'&&(o.style||'skew')!=='pill'))h+=seg('Tło','bg',[['glass','Szkło'],['clear','Bez tła'],['dark','Ciemne']],w);
   h+=seg('Kolor akcentu','ac',[['theme','Motyw'],['white','Biały'],['mint','Mięta'],['amber','Bursztyn'],['rose','Róż'],['sky','Niebo'],['violet','Fiolet']],w);
-  const pop=$('pop');pop.innerHTML=h;pop.classList.add('on');
+  const pop=$('pop'),ck=w.type==='clock',old=$('ckg'),scr=ck&&old&&pop.dataset.w===w.id?[old.scrollTop,pop.scrollTop]:null;pop.innerHTML=h;pop.dataset.w=w.id;pop.classList.toggle('ckp',ck);pop.classList.add('on');
+  if(ck){const re=nw=>{const cur=wget(w.id);if(!cur)return;Object.assign(cur,nw);save();render();refreshWx();buildBar();const ne=document.querySelector(`.w[data-id="${w.id}"]`);if(ne){ne.classList.add('sel');openPop(ne,cur)}},H={w,at:AT(),T,X:clockX(),wall:wallU,depth:cfg.depthAuto!==false,change:re};SynClockUI.gallery($('ckg'),H);SynClockUI.controls($('cks'),{...H});if(scr){$('ckg').scrollTop=scr[0];pop.scrollTop=scr[1]}else{const on=$('ckg').querySelector('.gk.on');if(on)$('ckg').scrollTop=on.offsetTop-$('ckg').offsetTop-30}}
   const r=el.getBoundingClientRect(),pr={x:r.left,y:r.bottom+16,w:pop.offsetWidth*PZ,h:pop.offsetHeight*PZ},q=el._r,free=q&&SynFit.spot(pr,[q,{x:0,y:0,w:SW,h:$('edbar').getBoundingClientRect().bottom}],SW-8,SH-8,1e9,14);if(free){pop.style.left=free.x+'px';pop.style.top=free.y+'px'}else pop.style.left=Math.max(10,Math.min(SW-pop.offsetWidth*PZ-10,r.left))+'px',pop.style.top=Math.max(8,Math.min(SH-pop.offsetHeight*PZ-10,r.bottom+16))+'px';
   const sp=pop.querySelector('[data-a=spot]');if(sp)sp.onclick=async()=>{const r=await placeClock(w.id);if(r!=='ok'){sp.textContent=spotMsg(r);return}const ne=document.querySelector(`.w[data-id="${w.id}"]`),cur=wget(w.id);if(ne&&cur){ne.classList.add('sel');openPop(ne,cur)}};
   pop.querySelectorAll('button[data-k]').forEach(b=>b.onclick=()=>{let v=b.dataset.v;if(v==='true')v=true;else if(v==='false')v=false;const cur=wget(w.id);if(!cur)return;cur.o={...(cur.o||{}),[b.dataset.k]:v};save();render();buildBar();loadMk();const ne=document.querySelector(`.w[data-id="${w.id}"]`);if(ne){ne.classList.add('sel');openPop(ne,cur)}});
@@ -534,15 +490,15 @@ function closePop(){$('pop').classList.remove('on')}
 
 /* ---------- start ---------- */
 function schedTick(){const anySec=L().some(w=>(w.type==='clock'||w.type==='world')&&(w.o||{}).sec),d=new Date();
-  setTimeout(()=>{document.querySelectorAll('.w[data-t=clock]').forEach(el=>{const w=wget(el.dataset.id);if(w)tickClock(el,w)});drawWorld();drawCal();schedTick();const mn=new Date().getMinutes();if(mn!==fgMin){fgMin=mn;drawFg()}},anySec?1000-d.getMilliseconds():(60-d.getSeconds())*1000-d.getMilliseconds()+30)}
-async function refreshWx(){if(!L().some(w=>w.type==='weather'))return;wx=await api.weather();drawWx()}
-window.onLang=()=>{if(!cfg)return;document.querySelectorAll('.w[data-t=clock]').forEach(el=>{const w=wget(el.dataset.id);if(w)tickClock(el,w)});drawWx();drawCal();drawWorld();drawNote()};
+  setTimeout(()=>{tickAll();drawWorld();drawCal();schedTick();const mn=new Date().getMinutes();if(mn!==fgMin){fgMin=mn;drawFg()}},anySec?1000-d.getMilliseconds():(60-d.getSeconds())*1000-d.getMilliseconds()+30)}
+async function refreshWx(){if(!L().some(w=>w.type==='weather'||(w.type==='clock'&&SynClock.S[SynClock.st(w.o)].wx&&(w.o||{}).wx!==false)))return;wx=await api.weather();drawWx();tickAll()}
+window.onLang=()=>{if(!cfg)return;tickAll();drawWx();drawCal();drawWorld();drawNote()};
 bindClaude(paintCl);
 api.onMedia(m=>{media=m||{ok:false};mediaAt=Date.now();renderMedia()});api.media().then(m=>{media=m||{ok:false};mediaAt=Date.now();renderMedia()});
 const T0D=Math.round(performance.now());let T1D=0;
 (async()=>{
   cfg=await api.getCfg();T1D=Math.round(performance.now());
-  api.onCfg(c=>{const kl=q=>JSON.stringify([q.layout,q.layoutAt]),same=kl(c)===kl(cfg);cfg=c;if(c.city!==wxCity){wxCity=c.city;setTimeout(refreshWx,300)}applyBase();if(same){drawSc();buildItems(true);document.querySelectorAll('.w[data-t=clock]').forEach(el=>{const w=wget(el.dataset.id);if(w)tickClock(el,w)});drawWx();drawCal();drawWorld();drawNote()}else{render();refreshWx();loadMk();if(edit)buildBar()}});
+  api.onCfg(c=>{const kl=q=>JSON.stringify([q.layout,q.layoutAt]),same=kl(c)===kl(cfg);cfg=c;if(c.city!==wxCity){wxCity=c.city;setTimeout(refreshWx,300)}applyBase();if(same){drawSc();buildItems(true);tickAll();drawWx();drawCal();drawWorld();drawNote()}else{render();refreshWx();loadMk();if(edit)buildBar()}});
   // gotowosc dla zaslony: tapeta zdekodowana, dock policzony (najwyzej 2,5 s) i dwie klatki narysowane
   const paint=()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))),cap=(p,ms)=>Promise.race([Promise.resolve(p).catch(()=>{}),new Promise(r=>setTimeout(r,ms))]);
   const settle=async tok=>{const R={skrypt:T0D,ustawienia:T1D},now=()=>Math.round(performance.now());const im=new Image();im.src=await api.wallUrl()||'';await Promise.all([im.src?cap(im.decode(),4000).then(()=>{R.tapeta=now()}):0,cap(loadItems(),2500).then(()=>{R.dock=now()})]);layoutGlass();await cap(paint(),1000);R.klatka=now();api.deskReady(tok,R)};

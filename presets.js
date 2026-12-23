@@ -3,8 +3,7 @@ const rid = t => t + Math.random().toString(36).slice(2, 6);
 // szerokosc i wysokosc widgetu przy s=1; vh = rosnie sam z wysokoscia ekranu, px = trzeba przeskalowac
 const SIZE = {
   weather: [190, 105, 'vh'], wave: [445, 76, 'px'], music: [380, 136, 'px'], claude: [165, 38, 'px'], dock: [780, 130, 'px'], perf: [260, 108, 'px'], market: [300, 166, 'px'], shortcuts: [490, 100, 'px'], cal: [252, 244, 'px'], world: [150, 80, 'px'], note: [250, 100, 'px'],
-  'clock:skew': [470, 310, 'vh'], 'clock:minimal': [470, 205, 'vh'], 'clock:stack': [470, 345, 'vh'], 'clock:mono': [470, 80, 'vh'], 'clock:pill': [420, 120, 'vh'],
-  'clock:giant': [780, 350, 'vh'], 'clock:word': [900, 235, 'vh'], 'clock:wide': [1240, 210, 'vh'], 'clock:date': [700, 285, 'vh']
+  ...Object.fromEntries(require('./clock').LIST.map(s => ['clock:' + s.id, [s.w, s.h, 'vh']]))
 };
 const sizeOf = w => SIZE[w.type === 'clock' ? 'clock:' + ((w.o || {}).style || 'skew') : w.type] || [300, 150, 'px'];
 // x = lewa krawedz, cx = srodek, r = prawa krawedz (procent szerokosci); y = gora, b = dol (procent wysokosci)

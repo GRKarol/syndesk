@@ -2,7 +2,7 @@
 <html lang="pl">
 <head>
 <meta charset="utf-8">
-<title>SynDesk</title>
+<title>SynDesk</title><link rel="stylesheet" href="assets/fonts/fonts.css"><link rel="stylesheet" href="clock.css">
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body { background: var(--p-bg, #0b0b0e); color: #e8e8ec; font: 14px "Segoe UI Variable Text", "Segoe UI", sans-serif; padding: 28px 32px 48px; }
@@ -71,8 +71,13 @@
 <div class="row"><div>Przyciemnienie<small>Żeby tekst był czytelny</small></div><input type="range" id="dim" min="0" max="0.8" step="0.01"></div>
 <div class="row"><div>Rozmycie tapety</div><input type="range" id="blur" min="0" max="30" step="1"></div>
 
+<h2 id="s-clock">Zegar</h2>
+<div class="row" id="ckNone" style="display:none"><div>Na pulpicie nie ma teraz zegara<small>Dodaj go i wybierz styl poniżej</small></div><button class="b" id="ckAdd">Dodaj zegar</button></div>
+<div id="ckBox"><div class="row" id="ckPick" style="display:none"><div>Który zegar zmieniasz</div><div class="seg" id="ckWho"></div></div>
+<div id="ckGal" style="--gw:150px;margin:6px 0 20px"></div><div id="ckSet"></div></div>
+
 <h2>Pulpit i widgety</h2>
-<div class="row"><div>Edytuj pulpit<small>Przeciągaj widgety, zmieniaj rozmiar, dodawaj i usuwaj: zegar (5 stylów, czcionki, kolor), pogoda, obciążenie CPU/GPU/RAM, wykres giełdy, muzyka, skróty. Prawy przycisk myszy na pustym pulpicie też włącza edycję.</small></div><button class="b" id="deskEdit">Edytuj</button></div>
+<div class="row"><div>Edytuj pulpit<small>Przeciągaj widgety, zmieniaj rozmiar, dodawaj i usuwaj: zegar, pogoda, obciążenie CPU/GPU/RAM, wykres giełdy, muzyka, skróty. Prawy przycisk myszy na pustym pulpicie też włącza edycję.</small></div><button class="b" id="deskEdit">Edytuj</button></div>
 <div class="row"><div>Dopasuj układ do tapety<small>Program sam rozkłada widgety w spokojnych, ciemnych miejscach tapety, z dala od twarzy i detali. Działa też z menu pod prawym przyciskiem na pulpicie.</small></div><button class="b" id="autoLay">Dopasuj</button></div>
 <div class="row"><div>Przywróć układ presetu<small>Wczytuje ponownie układ presetu wybranego powyżej</small></div><button class="g" id="resetLayout">Przywróć</button></div>
 
@@ -165,7 +170,7 @@
 
 <div class="keys">W wyszukiwarce: <kbd>Enter</kbd> otwórz, <kbd>Ctrl</kbd>+<kbd>Enter</kbd> pokaż w folderze, <kbd>Shift</kbd>+<kbd>Enter</kbd> kopiuj ścieżkę.<br>Ikona w zasobniku (jeśli pasek zadań jest widoczny): klik = panel boczny, dwuklik = ustawienia.</div>
 
-<script src="i18n.js"></script><script src="palette.js"></script><script src="icons.js"></script><script src="hotkeys.js"></script><script src="thumb.js"></script>
+<script src="i18n.js"></script><script src="palette.js"></script><script src="icons.js"></script><script src="hotkeys.js"></script><script src="thumb.js"></script><script src="clock.js"></script><script src="clockui.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 let cfg;
@@ -212,7 +217,7 @@ function sync() {
   api.lockUrl().then(u => $('lockPrev').style.backgroundImage = u ? `url("${u}")` : '');
   $('curtain').checked = cfg.curtain !== false; $('depthAuto').checked = cfg.depthAuto !== false;
   { const N = cfg.notify; for (const k of ['on', 'battery', 'windows', 'hideText']) $('n_' + k).checked = N[k]; if (document.activeElement !== $('n_levels')) $('n_levels').value = N.levels.join(', '); $('n_secs').value = N.secs; $('n_secs').style.setProperty('--p', (N.secs - 3) / 17 * 100 + '%'); $('v_secs').textContent = N.secs + ' s'; $('nBox').style.display = N.on ? '' : 'none'; $('nNew').querySelectorAll('button').forEach(b => b.classList.toggle('on', (b.dataset.v === '1') === N.newApps)); renderNotify(); }
-  renderWalls(); renderPresets(); renderSc(); renderPlaces(); renderKeys(); retheme();
+  renderWalls(); renderPresets(); renderClock(); renderSc(); renderPlaces(); renderKeys(); retheme();
 }
 let ntKey = '';
 async function renderNotify(force) {
@@ -241,6 +246,16 @@ function renderSc() {
   const l = cfg.shortcuts || [], k = JSON.stringify([l, cfg.lang]); if (k === scKey) return; scKey = k;
   $('scList').innerHTML = l.length ? l.map((s, i) => `<div class="row"><div style="display:flex;gap:12px;align-items:center">${SynIcons.html(s)}<div>${es(s.name)}<small>${es((s.steps || '').split('\n')[0])}</small></div></div><button class="g" data-i="${i}">${L2('Zmień ikonę', 'Change icon')}</button></div>`).join('') : `<div class="row"><small>${L2('Nie masz jeszcze skrótów. Dodasz je w panelu bocznym: Skróty, dodaj.', 'No shortcuts yet. Add them in the side panel: Shortcuts, add.')}</small></div>`;
   $('scList').querySelectorAll('[data-i]').forEach(b => b.onclick = () => { const s = l[+b.dataset.i]; SynIcons.open({ from: 'settings', item: s, pick: async v => api.setCfg({ shortcuts: ((await api.getCfg()).shortcuts || []).map(x => x.id === s.id ? { ...x, icon: v || undefined } : x) }) }); });
+}
+/* zegar: galeria i ustawienia pierwszego zegara z pulpitu, przy kilku zegarach mozna wybrac ktory */
+let ckKey = '', ckId = '', ckWx = null; const DN = { pl: { d3: ['NIE','PON','WTO','ŚRO','CZW','PIĄ','SOB'], dl: ['niedziela','poniedziałek','wtorek','środa','czwartek','piątek','sobota'], d2: ['nie','pon','wto','śro','czw','pią','sob'], m: ['stycznia','lutego','marca','kwietnia','maja','czerwca','lipca','sierpnia','września','października','listopada','grudnia'], ms: ['sty','lut','mar','kwi','maj','cze','lip','sie','wrz','paź','lis','gru'] },
+  en: { d3: ['SUN','MON','TUE','WED','THU','FRI','SAT'], dl: ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'], d2: ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'], m: ['January','February','March','April','May','June','July','August','September','October','November','December'], ms: ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'] } };
+async function renderClock() {
+  const l = (cfg.layout || []).filter(w => w.type === 'clock'), w = l.find(x => x.id === ckId) || l[0], u = await api.wallUrl(), k = JSON.stringify([l, w && w.id, u, cfg.lang, cfg.h12, cfg.weekSun, cfg.depthAuto, cfg.layoutAt]); if (k === ckKey) return; ckKey = k;
+  $('ckNone').style.display = w ? 'none' : ''; $('ckBox').style.display = w ? '' : 'none'; if (!w) return; ckId = w.id; const at = cfg.layoutAt || { w: 1920, h: 1080 };
+  $('ckPick').style.display = l.length > 1 ? '' : 'none'; $('ckWho').innerHTML = l.map((x, i) => `<button data-i="${es(x.id)}" class="${x.id === ckId ? 'on' : ''}">${i + 1}. ${L2(SynClock.S[SynClock.st(x.o)].pl, SynClock.S[SynClock.st(x.o)].en)}</button>`).join(''); $('ckWho').querySelectorAll('button').forEach(b => b.onclick = () => { ckId = b.dataset.i; renderClock(); });
+  const H = { w, at, T: L2, wall: u, depth: cfg.depthAuto !== false, X: { en: en(), h12: cfg.h12, sun: cfg.weekSun, N: DN[en() ? 'en' : 'pl'], deg: c => cfg.tempF ? Math.round(c * 9 / 5 + 32) : c, wxText: () => L2('Pogodnie', 'Fair') }, change: async nw => { const c = await api.getCfg(); api.setCfg({ layout: c.layout.map(x => x.id === nw.id ? nw : x), layoutAt: c.layoutAt }); } };
+  SynClockUI.gallery($('ckGal'), H); SynClockUI.controls($('ckSet'), { ...H });
 }
 function renderPlaces() {
   $('plList').innerHTML = (cfg.places || []).map((p, i) => `<div class="row"><div>${es(p.n)}<small>${es(p.p)}</small></div><button class="g" data-i="${i}">${L2('Usuń', 'Remove')}</button></div>`).join('');
@@ -283,6 +298,7 @@ function buildNav() { const h = [...document.querySelectorAll('h2')]; $('nav').i
   $('enabled').onchange = e => api.setCfg({ enabled: e.target.checked });
   $('upSave').onclick = async () => { const n = $('upName').value.trim(); if (!n) { $('upName').focus(); return; } await api.presetSave(n); $('upName').value = ''; renderPresets(true); };
   $('upName').onkeydown = e => { if (e.key === 'Enter') $('upSave').click(); };
+  $('ckAdd').onclick = async () => { const c = await api.getCfg(); api.setCfg({ layout: [...(c.layout || []), { id: 'clock' + Date.now().toString(36), type: 'clock', x: 35, y: 30, s: 1, o: { style: 'minimal' } }], layoutAt: c.layoutAt }); };
   $('plAdd').onclick = () => api.placeAdd(); $('helpBtn').onclick = () => api.openHelp(); $('wiz').onclick = () => api.setupOpen();
   $('keyReset').onclick = async () => { recErr = {}; await startRec(''); await api.keysReset(); renderKeys(); };
   for (const k of ['h12', 'tempF', 'weekSun']) $(k).onchange = e => api.setCfg({ [k]: e.target.checked }); $('note').oninput = e => later('note', () => api.setCfg({ note: e.target.value }), 400);

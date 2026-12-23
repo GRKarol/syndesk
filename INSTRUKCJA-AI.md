@@ -15,7 +15,7 @@ Asystent niczego nie przestawia w systemie. Zapisuje jeden plik, `apply.json`, a
 | Windows | `%LOCALAPPDATA%\Programs\SynDesk\resources\app\skill\syndesk-pulpit\SKILL.md` |
 | macOS | `/Applications/SynDesk.app/Contents/Resources/app/skill/syndesk-pulpit/SKILL.md` |
 | Folder ze źródłami | `skill/syndesk-pulpit/SKILL.md` |
-| Linux, AppImage | plik jest w środku paczki. Wyjmiesz go poleceniem `./SynDesk-1.5.1-x86_64.AppImage --appimage-extract`, a potem znajdziesz w `squashfs-root/resources/app/skill/syndesk-pulpit/SKILL.md` |
+| Linux, AppImage | plik jest w środku paczki. Wyjmiesz go poleceniem `./SynDesk-1.6.0-x86_64.AppImage --appimage-extract`, a potem znajdziesz w `squashfs-root/resources/app/skill/syndesk-pulpit/SKILL.md` |
 
 ## Sposób A: asystent, który ma dostęp do plików
 

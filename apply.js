@@ -1,9 +1,9 @@
 // Uklad pulpitu z pliku: ktos (albo jego AI) zapisuje apply.json w folderze danych, SynDesk sprawdza kazde pole i dopiero wtedy je ustawia.
 // Czysta logika, testy w test/logic.test.js. Czego tu nie ma na liscie, tego plik nie zmieni (autostart, pasek Windows i pulpit domyslny tylko recznie).
-const HK = require('./hotkeys'), PR = require('./presets');
+const HK = require('./hotkeys'), PR = require('./presets'), CK = require('./clock');
 const T = 'boolean', ACC = ['theme', 'white', 'mint', 'amber', 'rose', 'sky', 'violet'], BG = ['glass', 'clear', 'dark'];
 const WIDGETS = {
-  clock: { style: ['skew', 'minimal', 'giant', 'word', 'wide', 'date', 'stack', 'mono', 'pill'], font: ['Bahnschrift', 'Segoe', 'Mono', 'Serif', 'Black', 'Outfit', 'Manrope', 'Barlow', 'Fraunces', 'Cormorant', 'JetBrains', 'Unbounded'], color: ['white', 'cream', 'acc'], al: ['left', 'center', 'right'], depth: T, date: T, day: T, sec: T },
+  clock: { style: CK.LIST.map(s => s.id), font: Object.keys(CK.FONTS), w: [200, 300, 400, 500, 600, 700, 800, 900], color: 'color', c2: 'hex', grad: T, op: 'pct', lay: ['row', 'stack'], wx: T, al: ['left', 'center', 'right'], depth: T, date: T, day: T, sec: T },
   weather: { al: ['left', 'right'] }, wave: { wh: ['m', 's', 'l'] }, music: {}, claude: {}, shortcuts: {}, cal: {}, note: {},
   dock: { style: ['flow', 'row', 'grid'] }, perf: { cpu: T, gpu: T, ram: T, disk: T }, market: { sym: 'sym' }, world: { tz: 'tz', sec: T }
 };
@@ -11,8 +11,9 @@ const ONE = ['dock', 'music', 'claude', 'wave', 'shortcuts', 'note'];
 const SYMS = ['btc', 'eth', '^spx', '^ndq', 'xauusd', 'usdpln', 'eurpln', 'eurusd'], symOk = s => typeof s === 'string' && (/^y:[A-Za-z0-9.^=-]{1,20}$/.test(s) || /^[\^a-z0-9]{2,12}$/.test(s));
 const tzOk = z => { try { return typeof z === 'string' && !!new Intl.DateTimeFormat('en', { timeZone: z }); } catch { return false; } };
 const str = (v, n) => typeof v === 'string' ? v.replace(/[\u0000-\u0009\u000b-\u001f]/g, '').slice(0, n) : null, num = (v, a, b) => typeof v === 'number' && Number.isFinite(v) ? Math.min(b, Math.max(a, v)) : null;
+const hexOk = v => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
 const obj = v => v && typeof v === 'object' && !Array.isArray(v);
-function check(v, rule) { return rule === T ? typeof v === T : rule === 'sym' ? symOk(v) : rule === 'tz' ? tzOk(v) : rule.includes(v); }
+function check(v, rule) { return rule === T ? typeof v === T : rule === 'sym' ? symOk(v) : rule === 'tz' ? tzOk(v) : rule === 'hex' ? hexOk(v) : rule === 'color' ? ['white', 'cream', 'acc'].includes(v) || hexOk(v) : rule === 'pct' ? num(v, 20, 100) === v : rule.includes(v); }
 const rid = t => t + Math.random().toString(36).slice(2, 7);
 function layout(a, bad) {
   const out = [], seen = new Set();

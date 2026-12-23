@@ -1,6 +1,6 @@
 // Pierwszy plan tapety wykrywany na tym komputerze: raz na tapete, w ukrytym oknie o najnizszym priorytecie, wynik zostaje w folderze danych.
 const fs = require('fs'), path = require('path'), os = require('os'), crypto = require('crypto'), { pathToFileURL } = require('url');
-const VER = 1, KEEP = 60, LIMIT = 240000;
+const VER = 2, KEEP = 60, LIMIT = 240000;
 class Depth {
   constructor({ dir, pkg, log, open, low, busy }) { Object.assign(this, { dir, pkg, log: log || (() => {}), open, low: low || (() => {}), busy: busy || (() => false), bad: {}, mem: {}, job: null, next: null, timer: null }); }
   id(file) { const s = fs.statSync(file); return crypto.createHash('sha1').update([VER, path.resolve(file), s.size, Math.round(s.mtimeMs)].join('|')).digest('hex').slice(0, 20); }

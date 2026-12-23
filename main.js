@@ -194,7 +194,7 @@ function lookWall(id) {
 function lookUi(id) { const P = PR.PRESETS[id] || {}; return P.look ? { ...P.ui, accent: { ...P.ui.accent, look: id } } : P.ui; }
 // maska pierwszego planu (gora, wiezowce) pasuje tylko do niezmienionej tapety z pakietu; data: bo CSS nie przyjmuje maski z file://
 // zegar moze wejsc za pierwszy plan: osobno dla kazdego zegara (o.depth) albo ogolnie (cfg.depthAuto). Styl "Szklo" zostaje z przodu
-const deepCk = w => w.type === 'clock' && (w.o || {}).style !== 'pill' && ((w.o || {}).depth === undefined ? cfg.depthAuto !== false : !!w.o.depth);
+const deepCk = w => w.type === 'clock' && require('./clock').DEPTH_OK(w.o, cfg.depthAuto);
 let depth = null;
 function wallMask() {
   const hand = handMask(); if (hand) return { hand: true, levels: [{ u: hand }] };

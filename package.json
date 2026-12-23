@@ -1,6 +1,6 @@
 {
   "name": "syndesk",
-  "version": "1.5.1",
+  "version": "1.6.0",
   "description": "SynDesk: pulpit ze szklanymi panelami, widzetami i kolorami z tapety. Windows 11, Linux, macOS",
   "main": "main.js",
   "scripts": {
@@ -43,7 +43,7 @@
       "files": [
         "*.js",
         "*.html",
-        "glass.css",
+        "*.css",
         "assets/**/*",
         "package.json",
         "README.md",
@@ -93,7 +93,7 @@
       "files": [
         "*.js",
         "*.html",
-        "glass.css",
+        "*.css",
         "assets/**/*",
         "package.json",
         "README.md",
@@ -118,7 +118,7 @@
       "files": [
         "*.js",
         "*.html",
-        "glass.css",
+        "*.css",
         "assets/**/*",
         "package.json",
         "README.md",

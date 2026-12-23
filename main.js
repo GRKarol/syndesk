@@ -18,6 +18,7 @@ const PR = require('./presets');
 const NT = require('./notify');
 const POWER = require('./power');
 const APPLY = require('./apply');
+const { under, WinTrack, exeN } = require('./under');
 const { WinBoot } = require('./winboot'), { Depth } = require('./depth');
 // SYNDESK_PLATFORM tylko do testow: udaje inny system na atrapach
 const PLAT = process.env.SYNDESK_PLATFORM || process.platform, WIN = PLAT === 'win32';
@@ -65,19 +66,44 @@ function wClass(h) { if (!W || !h) return ''; const b = Buffer.alloc(512); const
 function wRect(h) { const b = Buffer.alloc(16); if (!W || !W.rect(h, b)) return null; return { l: b.readInt32LE(0), t: b.readInt32LE(4), r: b.readInt32LE(8), b: b.readInt32LE(12) }; }
 // okno wysuwa sie na wierzch z fokusem klawiatury; wolane z procesu, ktory wlasnie dostal klikniecie, wiec Windows na to pozwala
 function nativeActivate(h) {
-  h = Number(h); if (!W || !h) { if (h) sysReq('act ' + h); return; }
+  h = Number(h); if (!W || !h) { if (h) sysReq('act ' + h); return !!h; }
+  const L = W.list, own = BrowserWindow.getAllWindows().some(w => !w.isDestroyed() && hwndOf(w) === h);
+  if (L && !L.isWin(h)) { winLog('klik w okno, ktorego juz nie ma', h); refreshWins(); return false; }
+  // Program, ktory po X chowa sie do zasobnika, ma okno niewidoczne i nie rysuje go. Pokazane na sile zostaje szara plansza i nie reaguje na X.
+  if (!W.visible(h) && !own) { winLog('klik w okno schowane przez program, nie pokazuje go na sile', h); refreshWins(); return false; }
   try {
     if (W.iconic(h)) W.show(h, 9); else if (!W.visible(h)) W.show(h, 5);
-    const fg = W.fg(), me = W.me(), ft = fg ? W.tid(fg, null) : 0, tt = W.tid(h, null);
-    if (ft && ft !== me) W.attach(me, ft, true);
-    if (tt && tt !== me && tt !== ft) W.attach(me, tt, true);
-    W.toTop(h); let ok = W.setFg(h);
-    if (!ok) { W.key(0xFC, 0, 0, 0); W.key(0xFC, 0, 2, 0); ok = W.setFg(h); }
-    if (ft && ft !== me) W.attach(me, ft, false);
-    if (tt && tt !== me && tt !== ft) W.attach(me, tt, false);
+    // zawieszony program nie moze pociagnac SynDeska za soba, wiec nie laczymy z nim kolejki klawiatury
+    const bad = t => !!(L && t && L.hung(t)), fg = W.fg(), me = W.me(), ft = fg && !bad(fg) ? W.tid(fg, null) : 0, tt = bad(h) ? 0 : W.tid(h, null), on = [];
+    let ok = false;
+    try {
+      for (const t of new Set([ft, tt])) if (t && t !== me && W.attach(me, t, true)) on.push(t);
+      if (tt) W.toTop(h); ok = W.setFg(h);
+      if (!ok) { W.key(0xFC, 0, 0, 0); W.key(0xFC, 0, 2, 0); ok = W.setFg(h); }
+    } finally { for (const t of on) W.attach(me, t, false); }
     if (!ok) sysReq('act ' + h);
   } catch (e) { dlog('activate ' + e); sysReq('act ' + h); }
+  return true;
 }
+/* ---------- dziennik okien (okna.log): kto zniknal, kto sie schowal, kto wisi. Bez tytulow. ---------- */
+const wlog = () => path.join(DATA, 'okna.log'), track = new WinTrack();
+const winSt = s => !s.alive ? 'nie istnieje' : `widoczne=${+s.vis} zwiniete=${+s.iconic} pelne=${+s.zoomed} wisi=${+s.hung} cloaked=${s.cloaked} klasa=${s.cls} rect=${s.rect} ex=${s.ex}`;
+function winWrite(l) { try { fs.mkdirSync(DATA, { recursive: true }); if (fs.existsSync(wlog()) && fs.statSync(wlog()).size > 300000) fs.renameSync(wlog(), wlog() + '.1'); fs.appendFileSync(wlog(), new Date().toLocaleDateString('sv') + ' ' + lt() + ' ' + l + '\n'); } catch {} }
+function winLog(what, h) { if (W && W.list) try { const w = winSeen.get(Number(h)); winWrite(`${what} | ${w ? exeN(w) : '?'} #${h} | ${winSt(W.list.probe(h))}`); } catch (e) { dlog('okna.log ' + e.message); } }
+function winWatch() { if (!W || !W.list) return; try { for (const e of track.step(W.list.list().filter(w => w.pid !== process.pid), W.list.probe)) winWrite(`${e.ev} | ${e.n} #${e.h} | ${winSt(e.s)}`); } catch (e) { dlog('okna.log ' + e.message); } }
+function winDump(why) { if (!W || !W.list) return; try { winWrite('--- ' + why + ', okno z przodu #' + W.fg()); for (const w of W.list.stack(-1).slice(0, 40)) winWrite(`    #${w.h} | ${winSt(W.list.probe(w.h))}`); } catch (e) { dlog('okna.log ' + e.message); } }
+// zamkniecie z listy SynDeska: stan przed i po, bo wtedy wlasnie znika "szary ekran"
+function winClose(h) {
+  winLog('zamykam z SynDeska', h); sysReq('close ' + h); setTimeout(refreshWins, 500);
+  setTimeout(() => { winLog('po 2,5 s od zamkniecia', h); refreshWins(); }, 2500);
+}
+// okno zniknelo albo program je schowal: program z jedna kopia sam pokaze swoje okno, gdy uruchomic go jeszcze raz
+function reopenApp(w) {
+  if (!w || !w.exe) return; winWrite('uruchamiam ponownie | ' + exeN(w)); const n = fold(PB.basename(w.exe).replace(/\.exe$/i, '')), a = apps.find(x => fold(x.n) === n || x.appId.toLowerCase() === w.exe.toLowerCase());
+  if (a) launchApp(a.appId); else if (!/\\WindowsApps\\/i.test(w.exe) && fs.existsSync(w.exe)) shell.openPath(w.exe);
+}
+const winSeen = new Map();   // ostatnio widziane okna: ikona na pulpicie bywa o chwile starsza niz lista
+function actWin(h) { h = Number(h); const w = winSeen.get(h); if (!nativeActivate(h) && W && W.list && W.list.isWin(h)) reopenApp(w); }
 function fgIsFull() {
   if (!W) return false; const h = W.fg(); if (!h) return false; const c = wClass(h);
   if (/^(Progman|WorkerW|Shell_TrayWnd)$/.test(c)) return false;
@@ -497,7 +523,7 @@ function trimMem() {
   } catch (e) { dlog('trim ' + e); }
 }
 function pinDesk() {
-  if (sleepy) return; checkCovered();
+  if (sleepy) return; checkCovered(); winWatch();
   if (!cfg.enabled || !desk || desk.isDestroyed()) return; const h = hwndOf(desk); if (!h) return; subclassDesk(h);
   if (NAT) return;
   if (!W) { sysReq('pin ' + h, 3000); return; }
@@ -569,29 +595,56 @@ function fgIsDesk() {
   if (/^(Progman|WorkerW|Shell_TrayWnd)$/.test(c)) return true;
   return [desk, panel, top, isle, bw].some(w => w && !w.isDestroyed() && hwndOf(w) === h);
 }
-function captureUnder() {
-  if (!CAPS.glassApp || lite()) return Promise.resolve('wall');
-  if (!cfg.ui.glassApp) return Promise.resolve(null);
-  if (fgIsDesk()) return Promise.resolve('wall');
-  if (capBusy && Date.now() - capAt < 1500) return capBusy;
-  capAt = Date.now();
-  capBusy = desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 960, height: 540 } })
-    .then(src => { const d = screen.getPrimaryDisplay(); const s0 = src.find(x => x.display_id === String(d.id)) || src[0]; return s0 ? s0.thumbnail.toJPEG(82) : null; })
-    .then(buf => buf ? 'data:image/jpeg;base64,' + buf.toString('base64') : null).catch(() => null);
-  return capBusy;
+// widoczna czesc okienka w pikselach pulpitu (samo okno bywa duzo wieksze i przezroczyste)
+function glassRect(w) {
+  const b = w.getBounds(), z = uiZ();
+  if (w === top) return { x: b.x, y: b.y, width: b.width, height: Math.min(b.height, Math.max(60, topOpen ? topBottom : 60)) };
+  if (w === isle) return isleRect ? { x: b.x + isleRect.x, y: b.y + isleRect.y, width: isleRect.width, height: isleRect.height } : { x: b.x, y: b.y, width: b.width, height: Math.round(110 * z) };
+  return b;
 }
-function sendGlass(w, src) { if (w && !w.isDestroyed() && src) w.webContents.send('panel', 'glass:' + src); }
-function prepPanel() { needPanel(); if (panel && !panel.isDestroyed() && !panelOpen) { panel.webContents.send('panel', 'prep'); captureUnder().then(s => sendGlass(panel, s)); } }
-function prepTop() { needPanel(); if (top && !top.isDestroyed() && !topOpen) captureUnder().then(s => sendGlass(top, s)); }
-let prevFg = 0;
+// liczy sie okno, ktore naprawde lezy pod okienkiem, a nie to z fokusem: po kliknieciu w pulpit fokus ma pulpit, choc programy dalej sa na ekranie
+function underOf(w) {
+  if (!W || !W.list) return { any: !fgIsDesk(), key: fgIsDesk() ? '' : 'fg' };
+  const r = glassRect(w), p = screen.dipToScreenRect ? screen.dipToScreenRect(null, r) : r;
+  return under(W.list.stack(process.pid), { l: p.x, t: p.y, r: p.x + p.width, b: p.y + p.height });
+}
+const glassKey = new WeakMap(), glassSeq = new WeakMap(); let capKey = '', capSlow = 0;
+function captureUnder(w) {
+  if (!CAPS.glassApp || !cfg.ui.glassApp || !w || w.isDestroyed()) return Promise.resolve('wall');
+  let u; try { u = underOf(w); } catch (e) { dlog('szklo: ' + e.message); u = { any: !fgIsDesk(), key: 'fg' }; }
+  glassKey.set(w, u.key); if (!u.any) return Promise.resolve('wall');
+  // okienko juz na ekranie: samo siebie zaslania na zdjeciu, wiec common.js wypelnia to miejsce obrazem tuz obok
+  const mask = w.isVisible() ? glassRect(w) : null, key = u.key + (mask ? JSON.stringify(mask) : '');
+  if (capBusy && capKey === key && Date.now() - capAt < 1500) return capBusy;
+  const t0 = capAt = Date.now(), k = lite() ? .5 : 1; capKey = key;
+  return capBusy = desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 960 * k, height: 540 * k } })
+    .then(src => {
+      const d = screen.getPrimaryDisplay(), s0 = src.find(x => x.display_id === String(d.id)) || src[0], ms = Date.now() - t0;
+      if (!s0 || s0.thumbnail.isEmpty()) { dlog('szklo: brak obrazu ekranu'); return 'wall'; }
+      if (ms > capSlow * 1.5 + 100) { capSlow = ms; dlog('szklo: obraz ekranu ' + ms + ' ms'); }
+      return { glass: 'data:image/jpeg;base64,' + s0.thumbnail.toJPEG(82).toString('base64'), mask };
+    }).catch(e => { dlog('szklo: ' + e.message); return 'wall'; });
+}
+// spoznione zdjecie nie moze nadpisac nowszego
+function glassTo(w, cap) { const n = (glassSeq.get(w) || 0) + 1; glassSeq.set(w, n); (cap || captureUnder(w)).then(s => { if (glassSeq.get(w) === n) sendGlass(w, s); }); }
+function sendGlass(w, src) { if (w && !w.isDestroyed() && src) w.webContents.send('panel', typeof src === 'string' ? 'glass:' + src : src); }
+// Otwarte okienko: tania lista okien (ok. 1 ms), a nowe zdjecie ekranu tylko wtedy, gdy pod spodem cos sie zmienilo. Zamkniete: zero kosztu.
+function glassLive() {
+  setTimeout(glassLive, lite() ? 1500 : 600); if (!W || !W.list || sleepy || restored || !CAPS.glassApp || !cfg.ui.glassApp) return;
+  for (const [w, on] of [[panel, panelOpen], [top, topOpen], [isle, isleMode !== 'hidden']]) if (on && w && !w.isDestroyed() && w.isVisible() && glassKey.has(w)) try {
+    if (Date.now() - capAt > capSlow * 6 && underOf(w).key !== glassKey.get(w)) glassTo(w);   // na wolnym komputerze rzadziej
+  } catch (e) { dlog('szklo: ' + e.message); }
+}
+function prepPanel() { needPanel(); if (panel && !panel.isDestroyed() && !panelOpen) { panel.webContents.send('panel', 'prep'); glassTo(panel); } }
+function prepTop() { needPanel(); if (top && !top.isDestroyed() && !topOpen) glassTo(top); }
 async function openPanel() {
   if (panelOpen || !cfg.enabled || restored) return; needPanel(); needIndex(); mediaSync(true); pollClaude(true);
   const wait = loaded(panel); if (wait) { const w = panel; await wait; if (w !== panel || !panel || panel.isDestroyed() || panelOpen) return; }
   closeTop(true); overlayIdle();
   panelOpen = true; panelLock = Date.now() + 500; panelTimer.reset();
-  const cap = captureUnder(); const quick = await Promise.race([cap, new Promise(r => setTimeout(() => r(undefined), 120))]);
+  const cap = captureUnder(panel); const quick = await Promise.race([cap, new Promise(r => setTimeout(() => r(undefined), 220))]);
   if (!panelOpen) return;
-  if (quick) sendGlass(panel, quick); else cap.then(s => sendGlass(panel, s));
+  glassTo(panel, quick ? Promise.resolve(quick) : cap);
   panel.show(); panel.focus();
   panel.webContents.send('panel', 'open');
   refreshWins();
@@ -626,7 +679,7 @@ function openTop(byKey) {
   closePanel();
   topOpen = true; isleEnv(); topPop = false; topLeave = 0; topBottom = 60; topGrace = Date.now() + 1200; topKey = !!byKey; topLock = Date.now() + (byKey ? 700 : 300);
   if (W) { W.aks(1); W.aks(2); }   // zeruje pamiec wcisniec sprzed otwarcia
-  captureUnder().then(s => sendGlass(top, s));
+  glassTo(top);
   if (byKey) { top.show(); top.focus(); } else top.showInactive();   // skrotem: z fokusem, zeby dzialal Esc; po najechaniu: bez kradziezy fokusu
   top.webContents.send('panel', 'open');
 }
@@ -697,7 +750,7 @@ function createConsole() {
 function toggleConsole() {
   const w = createConsole();
   if (w.isVisible()) { w.webContents.send('panel', 'close'); setTimeout(() => !w.isDestroyed() && w.destroy(), 220); }
-  else { const go = () => { w.show(); nativeActivate(hwndOf(w)); w.focus(); w.webContents.send('panel', 'open'); }; if (w.webContents.isLoading()) w.webContents.once('did-finish-load', go); else go(); }
+  else { const go = async () => { const s = await Promise.race([captureUnder(w), new Promise(r => setTimeout(() => r(''), 400))]); if (w.isDestroyed()) return; sendGlass(w, s); w.show(); nativeActivate(hwndOf(w)); w.focus(); w.webContents.send('panel', 'open'); }; if (w.webContents.isLoading()) w.webContents.once('did-finish-load', go); else go(); }
 }
 // polecenia konsoli: kazde w osobnym ukrytym PowerShellu, katalog sledzimy sami
 function runConsole(cmd, cwd) {
@@ -787,19 +840,17 @@ async function runShortcut(sc) {
   }
 }
 async function openClaude() {
-  if (findClaude()) return;
   await refreshWins(); if (findClaude()) return;
   const a = apps.find(x => fold(x.n) === 'claude'); if (a) launchApp(a.appId);
 }
 function findClaude() {
   const w = wins.find(x => /claude/i.test(PB.basename(x.exe || '')) || /Claude/.test(x.title));
-  if (w) { nativeActivate(w.h); return true; }
-  return false;
+  return !!w && nativeActivate(w.h);
 }
 async function openSpotify() {
   await refreshWins();
   const w = wins.find(x => /spotify/i.test(PB.basename(x.exe || '')));
-  if (w) { nativeActivate(w.h); return; }
+  if (w && nativeActivate(w.h)) return;
   const a = apps.find(x => /spotify/i.test(x.appId) || fold(x.n) === 'spotify'); if (a) launchApp(a.appId); else shell.openExternal('spotify:');
 }
 /* ---------- obciazenie ---------- */
@@ -1024,8 +1075,9 @@ const COMMANDS = [
   { id: 'winsettings', n: WIN ? 'Ustawienia Windows' : 'Ustawienia systemu', en: 'System settings', f: 'ustawienia windows settings' },
   { id: 'recycle', n: 'Kosz', en: 'Bin', f: 'kosz recycle bin smieci' },
   { id: 'reindex', n: 'Odśwież indeks plików', en: 'Refresh the file index', f: 'odswiez indeks plikow reindex' },
+  { id: 'windiag', n: 'Zapisz stan okien', en: 'Save window state', f: 'zapisz stan okien diagnostyka szary ekran okno zostaje dziennik okna.log' },
   { id: 'keys', n: 'Skróty klawiszowe', en: 'Keyboard shortcuts', f: 'skroty klawiszowe klawisze sciagawka pomoc shortcuts help' }
-].filter(c => c.id !== 'taskbar' || CAPS.taskbar).map(c => ({ ...c, f: c.f + ' ' + fold(c.en), sub: 'Komenda', p: '' }));
+].filter(c => (c.id !== 'taskbar' || CAPS.taskbar) && (c.id !== 'windiag' || WIN)).map(c => ({ ...c, f: c.f + ' ' + fold(c.en), sub: 'Komenda', p: '' }));
 const cmds = () => cfg.lang === 'en' ? COMMANDS.map(c => ({ ...c, n: c.en, sub: 'Command' })) : COMMANDS;
 
 function loadApps() {
@@ -1043,7 +1095,7 @@ function loadApps() {
 }
 function ourPids() { const set = new Set([process.pid]); try { for (const m of app.getAppMetrics()) set.add(m.pid); } catch {} return set; }
 let winsAt = 0;
-async function refreshWins() {
+async function refreshWins(quiet) {
   winsAt = Date.now();
   try {
     const arr = await sysReq('wins', 4000);
@@ -1051,8 +1103,9 @@ async function refreshWins() {
     wins = (Array.isArray(arr) ? arr : []).filter(w => !mine.has(w.pid) && !/^(Program Manager|Szukaj|Search|Ustawienia|Settings)$/i.test(w.title) || /Ustawienia|Settings/.test(w.title) && w.cls === 'ApplicationFrameWindow')
       .filter(w => !mine.has(w.pid))
       .map(w => ({ h: w.h, pid: w.pid, title: w.title, exe: w.exe, cls: w.cls }));
+    for (const w of wins) { winSeen.delete(w.h); winSeen.set(w.h, { exe: w.exe, cls: w.cls }); } for (const k of winSeen.keys()) { if (winSeen.size <= 200) break; winSeen.delete(k); }
   } catch {}
-  if (panel && !panel.isDestroyed()) panel.webContents.send('panel', 'wins');
+  if (!quiet && panel && !panel.isDestroyed()) panel.webContents.send('panel', 'wins');
   return wins;
 }
 function startIndex() {
@@ -1092,6 +1145,7 @@ function runCmd(id) {
     case 'winsettings': if (NAT) { NAT.settings(''); break; } shell.openExternal('ms-settings:'); break;
     case 'recycle': if (NAT) { NAT.openTrash(); break; } spawn('explorer.exe', ['shell:RecycleBinFolder'], { detached: true, stdio: 'ignore' }).unref(); break;
     case 'reindex': startIndex(); break;
+    case 'windiag': winDump('stan na zyczenie'); if (fs.existsSync(wlog())) shell.showItemInFolder(wlog()); break;
     case 'keys': openHelp(); break;
   }
 }
@@ -1116,7 +1170,7 @@ function openItem(it, mode, q) {
       else if (mode === 'copy') clipboard.writeText(it.path);
       else shell.openPath(it.path);
       break;
-    case 'win': if (it.h) nativeActivate(it.h); else activateWin(it.pid); break;
+    case 'win': if (it.h) actWin(it.h); else activateWin(it.pid); break;
     case 'cmd': runCmd(it.id); break;
     case 'calc': clipboard.writeText(it.value); break;
     case 'web': shell.openExternal(it.url); break;
@@ -1169,6 +1223,8 @@ async function homeData() {
     ['Obrazy', DIRS.pictures, 'image'], ['Pulpit', d, 'desktop'],
     ...cfg.places.filter(x => x && x.p).map(x => [String(x.n || path.basename(x.p)), String(x.p), 'folder']), ['Kosz', NAT ? NAT.trash : 'shell:RecycleBinFolder', 'trash']
   ].filter(x => x[1].startsWith('shell:') || (NAT && x[1] === NAT.trash) || fs.existsSync(x[1])).map(([n, p, ic]) => ({ type: 'dir', key: 'dir:' + p, name: n, path: p, ic }));
+  // pasek programow na pulpicie pyta co 8 s: bez tego pokazywal okna zamkniete od ostatniego otwarcia panelu
+  if (W && W.list && Date.now() - winsAt > 1500) await refreshWins(true);
   const mine = ourPids();
   // lista z poprzedniego uruchomienia od razu; pulpit nie czeka przy starcie na skrypty systemu
   const rec = recentsCache.v.length ? recentsCache.v : deskShown || W && W.list ? await recentApps() : (recentApps(), []); if (Date.now() - recentsCache.t > 45000) recentApps();
@@ -1338,7 +1394,7 @@ function isleSend() {
   const k = JSON.stringify(out); if (k === isleKey) return; const was = isleMode === 'hidden'; isleKey = k; isleMode = v.mode;
   clearTimeout(isleHide);
   if (hidden) { isle.webContents.send('isle', out); isleRect = null; isleHide = setTimeout(() => { if (isle && !isle.isDestroyed() && isl.mode === 'hidden') isle.hide(); }, isleFull ? 0 : 420); return; }
-  if (was) { captureUnder().then(s => sendGlass(isle, s)); isle.setBounds(isleBounds()); }
+  if (was) { isle.setBounds(isleBounds()); glassTo(isle); }
   if (!isle.isVisible()) { isle.showInactive(); isle.setAlwaysOnTop(true, 'screen-saver'); }
   isle.webContents.send('isle', out);
 }
@@ -1678,8 +1734,8 @@ function ipc() {
   ipcMain.handle('notif:clear', () => notifClear());
   ipcMain.handle('claude:get', () => claudeSt);
   ipcMain.handle('top:close', () => closeTop());
-  ipcMain.handle('win:close', (_e, h) => { sysReq('close ' + Number(h)); setTimeout(refreshWins, 500); });
-  ipcMain.handle('win:act', (_e, h) => { closePanel(true); closeTop(true); nativeActivate(h); });
+  ipcMain.handle('win:close', (_e, h) => winClose(Number(h)));
+  ipcMain.handle('win:act', (_e, h) => { closePanel(true); closeTop(true); actWin(h); });
   ipcMain.handle('open:path', (_e, p) => { if (NAT && p === NAT.trash) NAT.openTrash(); else if (typeof p === 'string' && p.startsWith('shell:')) spawn('explorer.exe', [p], { detached: true, stdio: 'ignore' }).unref(); else if (typeof p === 'string') shell.openPath(p === '%DL%' ? DIRS.downloads : p); closePanel(); closeTop(); });
   ipcMain.handle('open:settings-uri', (_e, u) => { if (openPane(u)) closeTop(); });
   ipcMain.handle('open', (_e, it, mode, q) => openItem(it, mode, q));
@@ -1733,7 +1789,7 @@ app.whenReady().then(async () => {
   if (listsCached) appsReady();
   afterDesk(calm ? (listsCached ? 20000 : 2500) : 400, () => { scanLnks(); loadApps().then(() => { appsLoaded(); listSoon(); Promise.all([refreshWins(), recentApps()]).catch(() => {}).then(() => { if (desk && !desk.isDestroyed()) desk.webContents.send('items'); });
     if (firstRun) { dlog('pierwszy start: programow ' + apps.length); const sc = suggestShortcuts(apps); setCfg({ ...(sc.length && !cfg.shortcuts.length ? { shortcuts: sc } : {}), ...(hasClaude() ? { layout: presetLayout(cfg.preset) } : {}) }); } }); });
-  afterDesk(calm ? 5000 : 900, () => { mediaSync(); pollClaude(true); setInterval(pollClaude, lite() ? 30000 : 15000); });
+  afterDesk(calm ? 5000 : 900, () => { glassLive(); mediaSync(); pollClaude(true); setInterval(pollClaude, lite() ? 30000 : 15000); });
   afterDesk(calm ? 45000 : 6000, () => { needIndex(); setInterval(startIndex, 45 * 60 * 1000); if (cfg.autostart) bootAuto(); if (!lite()) startSysd(), sysIdle(); });
   afterDesk(calm ? 60000 : 12000, () => { coverSoon(0); });
   setInterval(pollApply, 1500);

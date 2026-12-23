@@ -50,7 +50,7 @@ $('c').addEventListener('keydown',async e=>{
   busy=true;$('c').placeholder='…';
   const r=await api.conRun(cmd,cwd);cwd=r.cwd;line(cmd,r.out);setDir();busy=false;$('c').placeholder='';
 });
-api.onPanel(s=>{if(s==='open'){document.body.classList.add('open');wake();head();layoutGlass();setTimeout(()=>$('c').focus(),40)}else if(s==='close')document.body.classList.remove('open')});
+api.onPanel(s=>{if(glassFromMsg(s))return;if(s==='open'){document.body.classList.add('open');wake();head();layoutGlass();setTimeout(()=>$('c').focus(),40)}else if(s==='close')document.body.classList.remove('open')});
 document.addEventListener('click',()=>$('c').focus());$('x').onclick=e=>{e.stopPropagation();api.conClose()};
 loadGlass();
 </script></body></html>

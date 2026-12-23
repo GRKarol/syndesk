@@ -19,6 +19,19 @@ module.exports = function (koffi) {
     }
     cache = next; return out;
   }
+  // okna od gory do dolu razem z polozeniem (piksele ekranu): do szkla, wiec bez wlasnych, zwinietych i przepuszczajacych klikniecia nakladek
+  const rectOf = f(u, 'bool', 'GetWindowRect', [H, 'void *']), iconic = f(u, 'bool', 'IsIconic', [H]), zoomed = f(u, 'bool', 'IsZoomed', [H]), isWin = f(u, 'bool', 'IsWindow', [H]), hung = f(u, 'bool', 'IsHungAppWindow', [H]), b16 = Buffer.alloc(16);
+  const rc = h => rectOf(h, b16) ? { l: b16.readInt32LE(0), t: b16.readInt32LE(4), r: b16.readInt32LE(8), b: b16.readInt32LE(12) } : null;
+  const cloak = h => { b4.writeInt32LE(0); attr(h, 14, b4, 4); return b4.readInt32LE(); };
+  function stack(own) {
+    const out = [], seen = new Set(); let h = topW(0);
+    for (let i = 0; h && i < 3000 && !seen.has(h); i++, h = get(h, 2)) {
+      seen.add(h); if (!vis(h) || iconic(h) || gl(h, -20) & 0x20 || cloak(h)) continue; pidOf(h, b4); if (b4.readUInt32LE() === own) continue;
+      const r = rc(h); if (!r || r.r - r.l < 8 || r.b - r.t < 8) continue; const n = text(h, buf, 256), title = n ? str(n) : ''; out.push({ h, cls: str(cls(h, buf, 64)), title, ...r });
+    }
+    return out;
+  }
+  const probe = h => { h = Number(h); if (!isWin(h)) return { alive: false }; const r = rc(h) || {}; return { alive: true, vis: vis(h), iconic: iconic(h), zoomed: zoomed(h), hung: hung(h), cloaked: cloak(h), cls: str(cls(h, buf, 64)), rect: [r.l, r.t, r.r, r.b].join(), ex: (gl(h, -20) >>> 0).toString(16) }; };
   // laczny czas procesora programu o danej nazwie pliku (sekundy) i liczba jego procesow
   const kall = f(k, 'bool', 'K32EnumProcesses', ['void *', 'uint32', 'void *']), ptimes = f(k, 'bool', 'GetProcessTimes', [H, 'void *', 'void *', 'void *', 'void *']), big = Buffer.alloc(16384), ft = [0, 1, 2, 3].map(() => Buffer.alloc(8)); let names = new Map();
   function cpuOf(file) {
@@ -40,5 +53,5 @@ module.exports = function (koffi) {
     }
     return res.filter(r => !/^UEME_|SynDesk|electron|powershell|cmd\.exe|conhost|uninstall|setup|update|installer|msiexec|rundll32|Microsoft\.Windows\.(Explorer|Search)/i.test(r.n)).sort((a, b) => b.t - a.t).slice(0, 80);
   }
-  return { list, cpuOf, recents, close: h => post(Number(h), 0x10, 0, 0) };
+  return { list, stack, probe, isWin: h => isWin(Number(h)), hung: h => hung(Number(h)), cpuOf, recents, close: h => post(Number(h), 0x10, 0, 0) };
 };

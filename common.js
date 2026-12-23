@@ -48,32 +48,41 @@ function applyUi(c) {
   r.setProperty('--ga', (g.alpha / 100).toFixed(2)); r.setProperty('--gw', (g.sheen / 100).toFixed(2)); r.setProperty('--gl', (g.lens / 100).toFixed(2)); r.setProperty('--k', (100 / Math.max(30, UI.speed)).toFixed(2));
   if (UFONT[UI.font]) r.setProperty('--uf', `"${UFONT[UI.font]}"`); else r.removeProperty('--uf');
   setAccent();
-  const k = c.wallpaper + '|' + g.blur + '|' + g.sat; if (k !== uiKey) { uiKey = k; loadGlass(); }
+  const k = c.wallpaper + '|' + g.blur + '|' + g.sat; if (k !== uiKey) { uiKey = k; loadGlass(glassApp); }
 }
 function setAccent() {
   const p = UI.accent.mode === 'fixed' ? SynPalette.fromColor(UI.accent.color) : wallPal; if (p) SynPalette.apply(document.documentElement.style, p);
 }
 /* --- szklo: wycinek tapety pod elementem (maly obraz zamiast pelnoekranowej warstwy = mniej GPU) --- */
-let glassSrc = null, glassCache = new Map(), glassLoad = 0, bgLum = .2, glassFrom = 'wall';
-async function loadGlass(fromUrl) {
-  const my = ++glassLoad; glassFrom = fromUrl ? 'app' : 'wall'; const u = fromUrl || await api.wallUrl(); const img = new Image();
+let glassSrc = null, glassCache = new Map(), glassLoad = 0, bgLum = .2, glassFrom = 'wall', glassApp = null;
+// zdjecie ekranu zrobione przy otwartym okienku ma na sobie to okienko: w jego miejsce idzie lustrzane odbicie obrazu tuz pod nim (panel boczny: tuz obok)
+function unmask(c, m, k, cw, ch) {
+  const P = 24, x = Math.max(0, (m.x - P) * k), y = Math.max(0, (m.y - P) * k), w = Math.min(cw, (m.x + m.width + P) * k) - x, h = Math.min(ch, (m.y + m.height + P) * k) - y; if (w < 1 || h < 1) return;
+  const side = h > ch * .6, room = side ? cw - x - w : ch - y - h; if (room < 4) return; const t = document.createElement('canvas'), tx = t.getContext('2d');
+  if (side) { const n = Math.min(w, room); t.width = Math.ceil(n); t.height = Math.ceil(h); tx.drawImage(c.canvas, x + w, y, n, h, 0, 0, t.width, t.height); c.save(); c.translate(x + w, y); c.scale(-1, 1); c.drawImage(t, 0, 0, w, h); c.restore(); }
+  else { const n = Math.min(h, room); t.width = Math.ceil(w); t.height = Math.ceil(n); tx.drawImage(c.canvas, x, y + h, w, n, 0, 0, t.width, t.height); c.save(); c.translate(x, y + h); c.scale(1, -1); c.drawImage(t, 0, 0, w, h); c.restore(); }
+}
+async function loadGlass(app) {
+  // zmiana ustawien albo spozniony start okna nie moze zamienic obrazu programu z powrotem na tapete
+  const my = ++glassLoad, fromUrl = app && app.glass; glassFrom = fromUrl ? 'app' : 'wall'; glassApp = app || null; const u = fromUrl || await api.wallUrl(); const img = new Image();
   await new Promise(r => { img.onload = r; img.onerror = r; img.src = u || ''; });
   if (my !== glassLoad) return;
   const cw = 960, ch = Math.round(960 * SH / SW), g = UI.glass;
-  const src = document.createElement('canvas'); src.width = cw; src.height = ch;
+  const src = document.createElement('canvas'); src.width = cw; src.height = ch; let pic = img, pw = img.naturalWidth, ph = img.naturalHeight;
+  if (pw && app && app.mask) { pic = document.createElement('canvas'); pic.width = pw = cw; pic.height = ph = ch; const q = pic.getContext('2d'); q.drawImage(img, 0, 0, cw, ch); unmask(q, app.mask, cw / SW, cw, ch); }
   const c = src.getContext('2d');
   if (img.naturalWidth) {
-    const s = Math.max(cw / img.naturalWidth, ch / img.naturalHeight), w = img.naturalWidth * s, h = img.naturalHeight * s;
-    const bl = Math.max(0, g.blur); c.filter = `blur(${bl}px) saturate(${(g.sat / 100).toFixed(2)}) brightness(1)`; c.drawImage(img, (cw - w) / 2 - bl, (ch - h) / 2 - bl, w + bl * 2, h + bl * 2);
-    wallPal = SynPalette.fromImage(img);
-    { const t = document.createElement('canvas'); t.width = 32; t.height = 18; const tx = t.getContext('2d', { willReadFrequently: true }); tx.drawImage(img, 0, 0, 32, 18); const d = tx.getImageData(0, 0, 32, 18).data; let L = 0; for (let i = 0; i < d.length; i += 4) L += (.2126 * d[i] + .7152 * d[i + 1] + .0722 * d[i + 2]) / 255; bgLum = L / (d.length / 4); }
+    const s = Math.max(cw / pw, ch / ph), w = pw * s, h = ph * s;
+    const bl = Math.max(0, g.blur); c.filter = `blur(${bl}px) saturate(${(g.sat / 100).toFixed(2)}) brightness(1)`; c.drawImage(pic, (cw - w) / 2 - bl, (ch - h) / 2 - bl, w + bl * 2, h + bl * 2);
+    wallPal = SynPalette.fromImage(pic);
+    { const t = document.createElement('canvas'); t.width = 32; t.height = 18; const tx = t.getContext('2d', { willReadFrequently: true }); tx.drawImage(pic, 0, 0, 32, 18); const d = tx.getImageData(0, 0, 32, 18).data; let L = 0; for (let i = 0; i < d.length; i += 4) L += (.2126 * d[i] + .7152 * d[i + 1] + .0722 * d[i + 2]) / 255; bgLum = L / (d.length / 4); }
   } else { const gr = c.createLinearGradient(0, 0, cw, ch); gr.addColorStop(0, '#3a3560'); gr.addColorStop(1, '#121220'); c.fillStyle = gr; c.fillRect(0, 0, cw, ch); wallPal = SynPalette.fromPixels(new Uint8ClampedArray(4)); }
   glassSrc = src; setAccent(); layoutGlassForce();
   document.documentElement.classList.toggle('lightbg', bgLum > .55);
   document.querySelectorAll('.glass').forEach(e => { if (e._cover) accentFromCover(e._cover, e); });
   if (window.onGlass) window.onGlass();
 }
-function glassFromMsg(s) { if (!s.startsWith('glass:')) return false; const v = s.slice(6); if (v === 'wall') { if (glassFrom !== 'wall') loadGlass(); } else loadGlass(v); return true; }
+function glassFromMsg(s) { if (s && s.glass) { loadGlass(s); return true; } if (typeof s !== 'string' || !s.startsWith('glass:')) return false; if (glassFrom !== 'wall') loadGlass(); return true; }
 function absPos(el) { let x = 0, y = 0; while (el) { x += el.offsetLeft; y += el.offsetTop; el = el.offsetParent; } return { x: x * ZOOM, y: y * ZOOM }; }
 function layoutGlass() {
   if (!glassSrc) return;

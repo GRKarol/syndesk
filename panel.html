@@ -150,10 +150,10 @@ function offBox(v){const o=$('off');o.classList.toggle('on',v);if(v){o.innerHTML
 $('tgl').onclick=()=>offBox(!$('off').classList.contains('on'));
 $('set').onclick=()=>api.openSettings();$('x').onclick=()=>api.closePanel();
 api.onPanel(s=>{
+  if(glassFromMsg(s))return;
   if(s==='add'){formOpen={name:'',steps:''};homeKey='';renderHome();setTimeout(()=>{$('fN')&&$('fN').focus();$('scForm')&&$('scForm').scrollIntoView({block:'center'})},60)}
   else if(s==='leave'){if(!$('q').value.trim()&&!formOpen&&!SynIcons.isOpen())api.closePanel()}
   else if(s==='prep'){prepAt=Date.now();if(!$('q').value.trim())renderHome()}
-  else if(s.startsWith('glass:'))glassFromMsg(s)
   else if(s==='open'){offBox(false);SynIcons.close();const was=results.length||$('q').value;$('q').value='';results=[];tick();if(was||formOpen)homeKey='';formOpen=null;
     requestAnimationFrame(()=>requestAnimationFrame(()=>{document.body.classList.add('open');$('q').focus()}));
     const late=()=>{renderHome();layoutGlass();if(!mk.length||Date.now()-mkT>600000){mkT=Date.now();loadMk()}if(Date.now()-phT>20000)phRefresh()};

@@ -17,8 +17,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms)), rd = f => { try { retur
     while (Date.now() < end && code === null) await sleep(300); if (code === null) { bad++; console.log('ZLE  program nie skonczyl w 4,5 minuty'); p.kill('SIGKILL'); }
     let r = []; try { r = JSON.parse(rd(path.join(OUT, 'wynik.json'))); } catch {} if (!r.length) { bad++; console.log('ZLE  brak wyniku, kod ' + code); }
     for (const x of r) { if (!x.ok) bad++; console.log(x.ok ? 'OK  ' : 'ZLE ', x.n, x.x || ''); }
-    if (process.platform === 'win32') { let l = ''; for (let k = 0; k < 100 && !/koniec\s*$/.test(l = rd(path.join(DATA, 'boot.log'))); k++) await sleep(200);
-      const good = /pasek oddany, stan=[02]\s/.test(l) && /koniec\s*$/.test(l) && !fs.existsSync(path.join(DATA, 'autohide.mem')); if (!good) bad++; console.log(good ? 'OK  ' : 'ZLE ', 'Windows: pasek oddany', good ? '' : l); }
+    if (process.platform === 'win32') { let l = ''; for (let k = 0; k < 100 && !/pasek oddany[\s\S]*\bkoniec\b/.test(l = rd(path.join(DATA, 'boot.log'))); k++) await sleep(200);
+      const good = /pasek oddany, stan=[02]\s[\s\S]*\bkoniec\b/.test(l) && !fs.existsSync(path.join(DATA, 'autohide.mem')); if (!good) bad++; console.log(good ? 'OK  ' : 'ZLE ', 'Windows: pasek oddany', good ? '' : l); }
   }
   if (bad) console.log(rd(path.join(DATA, 'debug.log'))); for (const f of ['debug.log', 'taskbar.log', 'boot.log']) if (fs.existsSync(path.join(DATA, f))) fs.copyFileSync(path.join(DATA, f), path.join(OUT, f));
   fs.rmSync(DATA, { recursive: true, force: true, maxRetries: 5 }); console.log('bledow: ' + bad); process.exit(bad ? 1 : 0);

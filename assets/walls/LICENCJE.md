@@ -19,6 +19,18 @@ NASA, ESA, CSA i STScI nie są związane z SynDeskiem i go nie polecają.
 
 `assets/masks` zawiera maski kształtu góry i wieżowców wycięte z tapet `szczyt-i-ksiezyc` i `miasto-noca`. `assets/looks` zawiera zrzuty SynDeska z tymi tapetami.
 
+`assets/masks/auto` zawiera maski pozostałych tapet, policzone tym samym programem, który liczy maski dla zdjęć użytkownika.
+
+## Wykrywanie pierwszego planu (assets/depth)
+
+| Plik | Co to jest | Autor | Licencja | Źródło |
+|---|---|---|---|---|
+| depth-anything-v2-small-int8.onnx | Depth Anything V2 **Small**, zapis ONNX int8 (commit 4472b7362082ad9968fee890ca0f1e5aca36b93d, sha256 01aa7a23de3f4a0ee1a2bb9997e6918104c85a9f95dea46d27b9b3fb0c6b9001) | Lihe Yang i in.; konwersja: onnx-community | Apache 2.0 (`LICENSE-depth-anything-v2.txt`) | https://huggingface.co/onnx-community/depth-anything-v2-small, oryginał: https://huggingface.co/depth-anything/Depth-Anything-V2-Small |
+| ort.wasm.min.js, ort-wasm-simd-threaded.mjs, ort-wasm-simd-threaded.wasm | ONNX Runtime Web 1.31.1 | Microsoft | MIT (`LICENSE-onnxruntime.txt`) | https://www.npmjs.com/package/onnxruntime-web |
+
+Licencja Apache 2.0 dotyczy tylko wersji Small. Większe wersje tego modelu (Base, Large) mają licencję niekomercyjną, więc nie wolno ich tu podmienić.
+Model działa na komputerze użytkownika. Zdjęcia nigdzie nie są wysyłane.
+
 ## Czcionki (assets/fonts)
 
 Outfit, Manrope, Fraunces, Cormorant Garamond, JetBrains Mono, Unbounded i Barlow Condensed. Każda na licencji SIL Open Font License 1.1; pełne teksty licencji leżą obok w plikach `OFL-*.txt`.

@@ -1,6 +1,6 @@
 # SynDesk
 
-Pulpit ze szklanymi panelami: zegar, pogoda, muzyka, kalendarz, wykresy, pasek programów. Kolory bierze z tapety. Z lewej krawędzi wysuwa się panel z wyszukiwarką, z górnej pasek z głośnością, Wi-Fi i zasilaniem.
+Pulpit ze szklanymi panelami: zegar, pogoda, muzyka, kalendarz, wykresy, pasek programów. Kolory bierze z tapety. Sam znajduje pierwszy plan zdjęcia i chowa za nim kawałek zegara. Z lewej krawędzi wysuwa się panel z wyszukiwarką, z górnej pasek z głośnością, Wi-Fi i zasilaniem.
 
 **Instrukcje krok po kroku:** [INSTRUKCJA.md](INSTRUKCJA.md) (ręcznie, bez AI) i [INSTRUKCJA-AI.md](INSTRUKCJA-AI.md) (z asystentem AI).
 
@@ -22,7 +22,7 @@ Funkcje, których system nie ma, są w ustawieniach wygaszone z podanym powodem.
 
 ## Instalacja
 
-**Windows:** `SynDesk-Setup-1.4.0.exe`. Instalator nie jest podpisany, więc SmartScreen pokaże ostrzeżenie.
+**Windows:** `SynDesk-Setup-1.5.0.exe`. Instalator nie jest podpisany, więc SmartScreen pokaże ostrzeżenie.
 **Linux:** `chmod +x SynDesk-*.AppImage` i uruchom. Bez FUSE: `APPIMAGE_EXTRACT_AND_RUN=1 ./SynDesk-….AppImage`.
 **macOS 13+:** `.dmg` z GitHub Actions. Paczka nie ma podpisu Apple: pierwszy raz otwórz ją przez Ustawienia > Prywatność i ochrona. Zip zbudowany na Linuksie (`npx electron-builder --mac zip`) powstaje, ale jest całkiem niepodpisany, więc na Macu trzeba go najpierw podpisać lokalnie (patrz INSTRUKCJA.md).
 
@@ -37,21 +37,34 @@ Ze źródeł (Node 22): `npm ci`, potem `npm start`.
 | Ctrl+Shift+F10 | ustawienia |
 | Ctrl+Shift+F1 | ściągawka wszystkich skrótów |
 
-Przyciski zasilania wyłączają **komputer**, po potwierdzeniu. Samego SynDeska wyłączasz w ustawieniach albo z ikony w zasobniku. Gdyby pasek Windows nie wrócił, uruchom `Przywroc Windows.bat`.
+Przyciski zasilania wyłączają **komputer**, po potwierdzeniu. Samego SynDeska wyłączasz w ustawieniach, z ikony w zasobniku, z panelu (`zakończ syndesk`) albo poleceniem z parametrem `--quit`. Gdyby pasek Windows nie wrócił, uruchom `Przywroc Windows.bat`.
 
 ## Niech AI ułoży Ci pulpit
 
 Gotowy tekst do wklejenia i opis dla asystenta są w [INSTRUKCJA-AI.md](INSTRUKCJA-AI.md) oraz `skill/syndesk-pulpit/SKILL.md`. Asystent zapisuje tylko plik `apply.json`; SynDesk sprawdza każde pole i przed zmianą robi kopię ustawień.
 
+## Pierwszy plan tapety
+
+`depth.js` otwiera na chwilę ukryte okno o najniższym priorytecie, w którym mały model (Depth Anything V2 Small, 27 MB, Apache 2.0) liczy głębię zdjęcia. `depthmap.js` robi z niej do czterech masek, a pulpit wybiera taką, przy której godzina jest dalej czytelna. Wynik zostaje w folderze danych, w `depth`. Maski tapet z pakietu są gotowe w `assets/masks`. Licencje: [assets/walls/LICENCJE.md](assets/walls/LICENCJE.md).
+
+## Start na Windows
+
+`bin/SynDeskBoot.exe` (źródło w `native/boot.c`, budowanie: `native/build.sh`) startuje z Harmonogramu zadań przy zalogowaniu, od razu stawia zasłonę z Twoją tapetą, chowa pasek i uruchamia SynDeska. Pilnuje też, żeby pasek i ikony wróciły, gdy SynDesk padnie. Plik nie jest podpisany. Gdy go brakuje albo antywirus go zablokuje, SynDesk używa starszych skryptów `.ps1`.
+
+Czasy: `boot.log` (ms od zalogowania) i `start.log` (jedna linia na uruchomienie, kolejne etapy) w folderze danych.
+
 ## SynDesk zamiast Eksploratora (wersja próbna)
 
-Ustawienia > System. Domyślnie wyłączone. Po włączeniu Windows na tym jednym koncie uruchamia po zalogowaniu SynDeska zamiast Eksploratora, czyli bez paska zadań i menu Start.
+Ustawienia > System. Domyślnie wyłączone. Po włączeniu Windows na tym jednym koncie uruchamia po zalogowaniu SynDeska zamiast Eksploratora. Są dwa warianty:
+
+- **Eksplorator w tle** (domyślny): SynDesk zasłania ekran od pierwszej chwili, a Eksplorator wstaje pod spodem. Powiadomienia, ikony przy zegarze i menu Start działają.
+- **bez Eksploratora**: lżej, ale bez paska zadań, menu Start i części programów ze Sklepu.
 
 - Zmienia się jeden wpis w rejestrze konta (`HKCU\…\Winlogon`, `Shell`). Pliki systemowe zostają nietknięte.
 - Powrót w każdej chwili: **Ctrl+Alt+Shift+E**. Eksplorator wraca, a wariant się wyłącza.
 - Eksplorator wraca też sam, gdy SynDesk nie wstanie w 45 s, padnie dwa razy albo go wyłączysz.
 - Ostatnia deska ratunku: Ctrl+Alt+Del > Menedżer zadań > Uruchom nowe zadanie > `Przywroc Windows.bat`.
-- Programy z autostartu Windows mogą się wtedy nie uruchomić, a część programów ze Sklepu może nie działać.
+- W wariancie bez Eksploratora programy z autostartu Windows mogą się nie uruchomić.
 
 **Nie było to jeszcze uruchomione na prawdziwym Windowsie.** Pierwszy raz sprawdź na maszynie wirtualnej albo osobnym koncie. Antywirus może zgłosić ten wpis, bo szkodliwe programy używają tego samego miejsca.
 

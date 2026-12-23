@@ -1,0 +1,15 @@
+1 VERSIONINFO
+FILEVERSION 1,5,0,0
+PRODUCTVERSION 1,5,0,0
+BEGIN
+ BLOCK "StringFileInfo" BEGIN BLOCK "041504B0" BEGIN
+  VALUE "FileDescription", "SynDesk startup helper"
+  VALUE "ProductName", "SynDesk"
+  VALUE "FileVersion", "1.5.0"
+  VALUE "ProductVersion", "1.5.0"
+  VALUE "OriginalFilename", "SynDeskBoot.exe"
+ END END
+ BLOCK "VarFileInfo" BEGIN VALUE "Translation", 0x415, 0x4B0 END
+END
+1 ICON "../build/icon.ico"
+1 24 "boot.manifest"

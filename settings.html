@@ -32,6 +32,7 @@
   input[type=text], select { background: #15151b; color: #eee; border: 1px solid #2a2a33; border-radius: 8px; padding: 8px 10px; font: 13px "Segoe UI", sans-serif; width: 220px; }
   .seg { display: flex; border: 1px solid #2a2a33; border-radius: 9px; overflow: hidden; }
   .seg button { background: transparent; color: #aaa; border: 0; padding: 8px 16px; cursor: pointer; font: 13px "Segoe UI", sans-serif; }
+  #perf, #shellKind { flex: none; }
   .seg button.on { background: var(--acc, #f2f2f2); color: var(--onacc, #111); }
   .card span { display: block; margin: 0 4px; }
   .card .del { position: absolute; top: 12px; right: 12px; width: 24px; height: 24px; border-radius: 50%; border: 0; background: rgba(0,0,0,.7); color: #fff; cursor: pointer; display: none; } .card:hover .del, .card .del:focus-visible { display: block; }
@@ -154,8 +155,11 @@
 <div class="row"><div>Tapeta ekranu blokady<small id="lockWs">Ta sama co pulpit</small></div><div style="display:flex;gap:8px;align-items:center"><div id="lockPrev" style="width:96px;height:54px;border-radius:8px;background:#222 center/cover;border:1px solid #fff2"></div><button class="g" id="lockPick">Wybierz</button><button class="g" id="lockSame">Jak pulpit</button></div></div>
 <div class="row"><div>Ustaw ekran blokady teraz</div><button id="lockNow" style="padding:8px 16px;border-radius:99px;border:1px solid #fff3;background:#fff1;color:#fff;cursor:pointer">Ustaw</button></div>
 <div class="row"><div>Płynne odblokowanie<small>Po odblokowaniu i po starcie Windows tapeta zostaje na ekranie, aż pulpit będzie gotowy: najwyżej 6 s, po starcie systemu 20 s. Klik pomija czekanie.</small></div><label class="sw"><input type="checkbox" id="curtain"><i></i></label></div>
+<div class="row"><div>Zegar za pierwszym planem tapety<small>Program sam znajduje na tapecie górę, drzewo, budynek albo osobę i chowa za nimi kawałek zegara. Liczy to raz na tapetę, na tym komputerze, bez internetu. Gdy nie ma wyraźnego pierwszego planu albo godzina byłaby nieczytelna, zegar zostaje z przodu.</small></div><button class="g" id="spot" style="flex:none">Ustaw zegar</button><label class="sw"><input type="checkbox" id="depthAuto"><i></i></label></div>
+<div class="row" id="perfRow"><div>Wydajność<small id="perfInfo">Auto: na słabszym komputerze włącza się tryb lekki. Lekki: mniej cieni i animacji, rzadsze odświeżanie, panel zwalnia pamięć, gdy go nie używasz.</small></div><div class="seg" id="perf"><button data-v="auto">Auto</button><button data-v="full">Pełna</button><button data-v="light">Lekka</button></div></div>
 <div class="row"><div>Uruchamiaj z Windows</div><label class="sw"><input type="checkbox" id="autostart"><i></i></label></div>
-<div class="row"><div>SynDesk zamiast Eksploratora (wersja próbna)<small id="shellInfo">Po zalogowaniu startuje SynDesk, a pasek i menu Start Windows w ogóle się nie włączają. Tylko dla tego konta. Powrót: Ctrl+Alt+Shift+E. Gdy SynDesk nie wstanie, Eksplorator wraca sam.</small></div><button class="g" id="shellBox">Włącz</button></div>
+<div class="row"><div>SynDesk zamiast Eksploratora (wersja próbna)<small id="shellInfo">Tylko dla tego konta, od następnego logowania. Zamiast pulpitu Windows od razu widać SynDeska. Gdy SynDesk nie wstanie, zwykły pulpit wraca sam. Powrót w każdej chwili: Ctrl+Alt+Shift+E.</small></div><button class="g" id="shellBox">Włącz</button></div>
+<div class="row" id="shellKindRow"><div>Eksplorator w tle<small>Tak: Eksplorator wstaje niewidoczny pod SynDeskiem, więc powiadomienia, ikony przy zegarze i menu Start dalej działają. Nie: Eksplorator nie startuje wcale, jest lżej, ale te rzeczy znikają.</small></div><div class="seg" id="shellKind"><button data-v="1" class="on">Tak</button><button data-v="2">Nie</button></div></div>
 <div class="row"><div>Kreator pierwszego uruchomienia</div><button class="g" id="wiz">Otwórz kreator</button></div>
 <div class="row"><div>Wyłącz SynDesk<small>Wraca zwykły pulpit i pasek Windows. Komputer działa dalej.</small></div><button class="g" id="quit">Wyłącz</button></div>
 
@@ -193,6 +197,7 @@ function sync() {
   if (document.activeElement !== $('a_pad')) $('a_pad').value = A.pad; $('v_pad').textContent = A.pad <= 50 ? 'bardzo czuły' : A.pad <= 100 ? 'średni' : 'mało czuły';
   document.querySelectorAll('#a_pt button').forEach(b => b.classList.toggle('on', b.dataset.v === A.panel.type));
   document.querySelectorAll('#a_tt button').forEach(b => b.classList.toggle('on', b.dataset.v === A.top.type));
+  document.querySelectorAll('#perf button').forEach(b => b.classList.toggle('on', b.dataset.v === (cfg.perf || 'auto')));
   document.querySelectorAll('#txt button').forEach(b => b.classList.toggle('on', b.dataset.v === (cfg.ui.text || 'auto')));
   document.querySelectorAll('#uif button').forEach(b => b.classList.toggle('on', b.dataset.v === (cfg.ui.font || 'system')));
   document.querySelectorAll('#cov button').forEach(b => b.classList.toggle('on', b.dataset.v === (cfg.ui.cover || 'tone')));
@@ -205,7 +210,7 @@ function sync() {
   $('cur').querySelectorAll('button').forEach(b => b.onclick = () => api.setCfg({ cursor: b.dataset.v }));
   $('lockWs').textContent = cfg.lockWall ? cfg.lockWall.split(/[\\/]/).pop() : (cfg.lang === 'en' ? 'Same as desktop' : 'Ta sama co pulpit');
   api.lockUrl().then(u => $('lockPrev').style.backgroundImage = u ? `url("${u}")` : '');
-  $('curtain').checked = cfg.curtain !== false;
+  $('curtain').checked = cfg.curtain !== false; $('depthAuto').checked = cfg.depthAuto !== false;
   { const N = cfg.notify; for (const k of ['on', 'battery', 'windows', 'hideText']) $('n_' + k).checked = N[k]; if (document.activeElement !== $('n_levels')) $('n_levels').value = N.levels.join(', '); $('n_secs').value = N.secs; $('n_secs').style.setProperty('--p', (N.secs - 3) / 17 * 100 + '%'); $('v_secs').textContent = N.secs + ' s'; $('nBox').style.display = N.on ? '' : 'none'; $('nNew').querySelectorAll('button').forEach(b => b.classList.toggle('on', (b.dataset.v === '1') === N.newApps)); renderNotify(); }
   renderWalls(); renderPresets(); renderSc(); renderPlaces(); renderKeys(); retheme();
 }
@@ -263,7 +268,7 @@ function buildNav() { const h = [...document.querySelectorAll('h2')]; $('nav').i
   mkCatS = await api.mkCat(); curS = await api.cursors();
   cfg = await api.getCfg(); buildNav(); sync();
   // funkcje, ktorych nie ma w tym systemie: wiersz zostaje, jest wygaszony i mowi dlaczego
-  const NA = { taskbar: ['hideTaskbar'], icons: ['hideIcons'], lockWall: ['lockSync', 'lockPick', 'lockNow'], cursor: ['cur'], curtain: ['curtain'], toasts: ['n_windows', 'n_hideText', 'nNew', 'nApps'], glassApp: ['glassApp'], shell: ['shellBox'] };
+  const NA = { taskbar: ['hideTaskbar'], icons: ['hideIcons'], lockWall: ['lockSync', 'lockPick', 'lockNow'], cursor: ['cur'], curtain: ['curtain'], toasts: ['n_windows', 'n_hideText', 'nNew', 'nApps'], glassApp: ['glassApp'], shell: ['shellBox', 'shellKind'] };
   const na = () => { for (const [c, ids] of Object.entries(NA)) if (!api.plat.caps[c]) for (const id of ids) { const r = $(id) && $(id).closest('.row'); if (!r) continue; r.classList.add('na'); r.querySelectorAll('input,button').forEach(x => x.disabled = true); let s = r.querySelector('small'); if (!s) { s = document.createElement('small'); r.firstElementChild.append(s); } const w = L2(...api.plat.why[c]); if (s.textContent !== w) s.textContent = w; } };
   na(); api.onCfg(() => setTimeout(na, 60));
   let _snapLang = cfg.lang; api.onCfg(c => { cfg = c; sync(); if (c.lang !== _snapLang) { _snapLang = c.lang; renderSnaps(); recErr = {}; } });
@@ -281,6 +286,8 @@ function buildNav() { const h = [...document.querySelectorAll('h2')]; $('nav').i
   $('plAdd').onclick = () => api.placeAdd(); $('helpBtn').onclick = () => api.openHelp(); $('wiz').onclick = () => api.setupOpen();
   $('keyReset').onclick = async () => { recErr = {}; await startRec(''); await api.keysReset(); renderKeys(); };
   for (const k of ['h12', 'tempF', 'weekSun']) $(k).onchange = e => api.setCfg({ [k]: e.target.checked }); $('note').oninput = e => later('note', () => api.setCfg({ note: e.target.value }), 400);
+  $('spot').onclick = async e => { const b = e.target, r = await api.placeClock(); b.textContent = T(...({ ok: ['Gotowe', 'Done'], wait: ['Jeszcze liczę, spróbuj za chwilę', 'Still working, try again soon'] }[r] || ['Brak dobrego miejsca', 'No good spot'])); setTimeout(() => { b.textContent = T('Ustaw zegar', 'Place the clock'); }, 3000); };
+  $('depthAuto').onchange = e => api.setCfg({ depthAuto: e.target.checked });
   $('curtain').onchange = e => api.setCfg({ curtain: e.target.checked });
   for (const k of ['alpha','blur','sheen','lens','sat']) $('g_' + k).oninput = e => later('g' + k, () => api.setCfg({ ui: { glass: { [k]: +e.target.value } } }), k === 'blur' || k === 'sat' ? 250 : 90);
   $('speed').oninput = e => later('sp', () => api.setCfg({ ui: { speed: +e.target.value } }));
@@ -289,6 +296,7 @@ function buildNav() { const h = [...document.querySelectorAll('h2')]; $('nav').i
   $('a_pad').oninput = e => later('pad', () => api.setCfg({ anim: { pad: +e.target.value } }));
   document.querySelectorAll('#a_pt button').forEach(b => b.onclick = () => api.setCfg({ anim: { panel: { type: b.dataset.v } } }));
   document.querySelectorAll('#a_tt button').forEach(b => b.onclick = () => api.setCfg({ anim: { top: { type: b.dataset.v } } }));
+  document.querySelectorAll('#perf button').forEach(b => b.onclick = () => api.setCfg({ perf: b.dataset.v }));
   document.querySelectorAll('#txt button').forEach(b => b.onclick = () => api.setCfg({ ui: { text: b.dataset.v } }));
   document.querySelectorAll('#uif button').forEach(b => b.onclick = () => api.setCfg({ ui: { font: b.dataset.v } }));
   document.querySelectorAll('#cov button').forEach(b => b.onclick = () => api.setCfg({ ui: { cover: b.dataset.v } }));
@@ -328,9 +336,10 @@ function buildNav() { const h = [...document.querySelectorAll('h2')]; $('nav').i
   $('next').onclick = () => api.nextWall(1);
   $('folder').onclick = () => api.wallFolder();
   // nigdy nie wlaczone domyslnie: dwa klikniecia tutaj i zmiana dopiero przy nastepnym logowaniu
-  let shOn = false; const shDraw = v => { shOn = v === 'on'; const b = $('shellBox'); b.dataset.sure = ''; b.textContent = shOn ? L2('Wyłącz', 'Turn off') : L2('Włącz', 'Turn on');
+  let shOn = false, shKind = 1; const shKindDraw = () => document.querySelectorAll('#shellKind button').forEach(b => b.classList.toggle('on', +b.dataset.v === shKind)); const shDraw = v => { if (/^on[12]$/.test(v)) { shKind = +v[2]; v = 'on'; shKindDraw(); } shOn = v === 'on'; const b = $('shellBox'); b.dataset.sure = ''; b.textContent = shOn ? L2('Wyłącz', 'Turn off') : L2('Włącz', 'Turn on');
     const m = { path: L2('Nie da się włączyć z tego folderu: w ścieżce jest znak, którego Windows tu nie przyjmie.', 'Cannot turn on from this folder: its path has a character Windows does not accept here.'), other: L2('To konto ma już ustawiony inny program zamiast Eksploratora. SynDesk go nie rusza.', 'This account already uses another program instead of Explorer. SynDesk leaves it alone.'), on: L2('Włączone od następnego logowania. Powrót: Ctrl+Alt+Shift+E.', 'On from the next sign-in. Way back: Ctrl+Alt+Shift+E.') }[v]; if (m) $('shellInfo').textContent = m; else if (v !== 'off') $('shellInfo').textContent = L2('Nie udało się. Nic nie zostało zmienione.', 'It did not work. Nothing was changed.'); };
-  if (api.plat.caps.shell) { api.shellGet().then(v => shDraw(v || 'off')); let shL = cfg.lang; api.onCfg(c => { if (c.lang !== shL) { shL = c.lang; setTimeout(() => shDraw(shOn ? 'on' : 'off'), 80); } }); $('shellBox').onclick = async e => { const b = e.target; if (!shOn && b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = L2('Na pewno?', 'Sure?'); setTimeout(() => { if (b.dataset.sure === '1') shDraw('off'); }, 4000); return; } b.disabled = true; const v = await api.shellSet(!shOn); b.disabled = false; shDraw(v); }; }
+  if (api.plat.caps.shell) { api.shellGet().then(v => shDraw(v || 'off')); let shL = cfg.lang; api.onCfg(c => { if (c.lang !== shL) { shL = c.lang; setTimeout(() => shDraw(shOn ? 'on' : 'off'), 80); } }); $('shellBox').onclick = async e => { const b = e.target; if (!shOn && b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = L2('Na pewno?', 'Sure?'); setTimeout(() => { if (b.dataset.sure === '1') shDraw('off'); }, 4000); return; } b.disabled = true; const v = await api.shellSet(shOn ? 0 : shKind); b.disabled = false; shDraw(v); };
+    document.querySelectorAll('#shellKind button').forEach(b => b.onclick = async () => { shKind = +b.dataset.v; shKindDraw(); if (shOn) shDraw(await api.shellSet(shKind)); }); }
   $('quit').onclick = e => { const b = e.target; if (b.dataset.sure === '1') { api.quit(); return; } b.dataset.sure = '1'; b.textContent = L2('Na pewno?', 'Sure?'); setTimeout(() => { b.dataset.sure = ''; b.textContent = L2('Wyłącz', 'Turn off'); }, 3000); };
   $('autoLay').onclick = () => api.deskEdit('auto');
   $('mkAdd').onclick = () => { const v = $('mkNew').value.trim().toUpperCase(); if (!/^[A-Z0-9^.=\-]{1,15}$/.test(v)) return; api.setCfg({ markets: [...new Set([...(cfg.markets || []), 'y:' + v])] }); $('mkNew').value = ''; };

@@ -42,7 +42,7 @@ const dateLong = d => LANG === 'en' ? `${dn().dl[d.getDay()]}, ${dn().m[d.getMon
 let UI = { glass: { alpha: 55, blur: 10, sheen: 70, lens: 100, sat: 150 }, accent: { mode: 'wall', color: '#8ab4ff' }, speed: 100 }, wallPal = null, uiKey = '';
 const UFONT = { outfit: 'Syn Outfit', manrope: 'Syn Manrope', barlow: 'Syn Barlow', jetbrains: 'Syn JetBrains' };
 function applyUi(c) {
-  if (!c || !c.ui) return; UI_CFG = c; if (c.lang && c.lang !== LANG) { LANG = c.lang; if (window.onLang) window.onLang(); } UI = c.ui; const g = UI.glass, r = document.documentElement.style;
+  if (!c || !c.ui) return; UI_CFG = c; if (c.lang && c.lang !== LANG) { LANG = c.lang; if (window.onLang) window.onLang(); } UI = c.ui; const g = UI.glass, r = document.documentElement.style; document.documentElement.classList.toggle('lite', !!c.lite);
   r.setProperty('--ga', (g.alpha / 100).toFixed(2)); r.setProperty('--gw', (g.sheen / 100).toFixed(2)); r.setProperty('--gl', (g.lens / 100).toFixed(2)); r.setProperty('--k', (100 / Math.max(30, UI.speed)).toFixed(2));
   if (UFONT[UI.font]) r.setProperty('--uf', `"${UFONT[UI.font]}"`); else r.removeProperty('--uf');
   setAccent();

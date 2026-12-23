@@ -1,0 +1,44 @@
+// Lista otwartych okien Windows bez PowerShella: te same reguly co Win.List w sysd.ps1, tylko w procesie programu (ok. 1 ms zamiast wywolania skryptu).
+module.exports = function (koffi) {
+  const u = koffi.load('user32.dll'), k = koffi.load('kernel32.dll'), d = koffi.load('dwmapi.dll'), H = 'intptr', f = (l, r, n, a) => l.func('__stdcall', n, r, a);
+  const topW = f(u, H, 'GetTopWindow', [H]), get = f(u, H, 'GetWindow', [H, 'uint32']), vis = f(u, 'bool', 'IsWindowVisible', [H]), gl = f(u, 'int32', 'GetWindowLongW', [H, 'int']), text = f(u, 'int', 'GetWindowTextW', [H, 'void *', 'int']), cls = f(u, 'int', 'GetClassNameW', [H, 'void *', 'int']), pidOf = f(u, 'uint32', 'GetWindowThreadProcessId', [H, 'void *']);
+  const attr = f(d, 'int32', 'DwmGetWindowAttribute', [H, 'uint32', 'void *', 'uint32']), open = f(k, H, 'OpenProcess', ['uint32', 'bool', 'uint32']), close = f(k, 'bool', 'CloseHandle', [H]), img = f(k, 'bool', 'QueryFullProcessImageNameW', [H, 'uint32', 'void *', 'void *']), post = f(u, 'bool', 'PostMessageW', [H, 'uint32', 'uintptr', 'intptr']);
+  const b4 = Buffer.alloc(4), buf = Buffer.alloc(1024), str = n => buf.toString('utf16le', 0, n * 2); let cache = new Map();
+  function exeOf(pid) { const h = open(0x1000, false, pid); if (!h) return ''; try { b4.writeUInt32LE(512); return img(h, 0, buf, b4) ? str(b4.readUInt32LE()) : ''; } finally { close(h); } }
+  function list() {
+    const out = [], seen = new Set(), next = new Map(); let h = topW(0);
+    for (let i = 0; h && i < 3000 && !seen.has(h); i++, h = get(h, 2)) {
+      seen.add(h); if (!vis(h)) continue; b4.writeInt32LE(0); attr(h, 14, b4, 4); if (b4.readInt32LE()) continue;
+      const ex = gl(h, -20), tool = ex & 0x80, app = ex & 0x40000; if (tool && !app) continue; if (get(h, 4) && !app) continue;
+      const n = text(h, buf, 256); if (!n) continue; const title = str(n), c = str(cls(h, buf, 64)); pidOf(h, b4); const pid = b4.readUInt32LE();
+      if (/^(SynDesk|Program Manager|Settings)$/.test(title) && /Progman|Chrome_WidgetWin/.test(c)) continue;
+      if (/^(Progman|WorkerW|Shell_TrayWnd|Shell_SecondaryTrayWnd|XamlExplorerHostIslandWindow|Windows\.UI\.Core\.CoreWindow)$/.test(c)) continue;
+      // numer procesu bywa uzyty ponownie, wiec sciezka jest pamietana tylko dopoki proces ma okna
+      let exe = ''; if (c !== 'ApplicationFrameWindow') { exe = cache.has(pid) ? cache.get(pid) : exeOf(pid); next.set(pid, exe); }
+      out.push({ h, pid, cls: c, title, exe });
+    }
+    cache = next; return out;
+  }
+  // laczny czas procesora programu o danej nazwie pliku (sekundy) i liczba jego procesow
+  const kall = f(k, 'bool', 'K32EnumProcesses', ['void *', 'uint32', 'void *']), ptimes = f(k, 'bool', 'GetProcessTimes', [H, 'void *', 'void *', 'void *', 'void *']), big = Buffer.alloc(16384), ft = [0, 1, 2, 3].map(() => Buffer.alloc(8)); let names = new Map();
+  function cpuOf(file) {
+    if (!kall(big, big.length, b4)) return { cpu: 0, n: 0 }; const cnt = b4.readUInt32LE() / 4, next = new Map(); let cpu = 0, n = 0; const end = '\\' + file.toLowerCase();
+    for (let i = 0; i < cnt; i++) { const pid = big.readUInt32LE(i * 4); if (!pid) continue; const hit = names.has(pid) ? names.get(pid) : exeOf(pid).toLowerCase().endsWith(end); next.set(pid, hit); if (!hit) continue;
+      const h = open(0x1000, false, pid); if (!h) continue; if (ptimes(h, ...ft)) { cpu += Number(ft[2].readBigUInt64LE() + ft[3].readBigUInt64LE()) / 1e7; n++; } close(h); }
+    names = next; return { cpu, n };
+  }
+  // ostatnio uzywane programy (rejestr UserAssist), to samo co Get-Recents w sysd.ps1
+  const adv = koffi.load('advapi32.dll'), rOpen = f(adv, 'int32', 'RegOpenKeyExW', [H, 'str16', 'uint32', 'uint32', 'void *']), rEnum = f(adv, 'int32', 'RegEnumValueW', [H, 'uint32', 'void *', 'void *', 'void *', 'void *', 'void *', 'void *']), rClose = f(adv, 'int32', 'RegCloseKey', [H]);
+  const rot = s => s.replace(/[a-z]/gi, c => { const n = c.charCodeAt(0), a = n < 97 ? 65 : 97; return String.fromCharCode((n - a + 13) % 26 + a); });
+  function recents() {
+    const res = [], k8 = Buffer.alloc(8), nm = Buffer.alloc(4096), dt = Buffer.alloc(4096), nl = Buffer.alloc(4), dl = Buffer.alloc(4);
+    for (const g of ['{CEBFF5CD-ACE2-4F4F-9178-9926F41749EA}', '{F4E57C4B-2036-45F0-A9AB-443BCFE33D9F}']) {
+      if (rOpen(-2147483647, `Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\UserAssist\\${g}\\Count`, 0, 0x20019, k8)) continue; const key = Number(k8.readBigInt64LE());
+      for (let i = 0; i < 20000; i++) { nl.writeUInt32LE(2048); dl.writeUInt32LE(4096); const e = rEnum(key, i, nm, nl, null, null, dt, dl); if (e === 259) break; if (e || dl.readUInt32LE() < 68) continue;
+        const t = dt.readBigInt64LE(60); if (t <= 0n) continue; res.push({ n: rot(nm.toString('utf16le', 0, nl.readUInt32LE() * 2)), c: dt.readUInt32LE(4), f: dt.readUInt32LE(12), t: Number(t / 10000n) - 11644473600000 }); }
+      rClose(key);
+    }
+    return res.filter(r => !/^UEME_|SynDesk|electron|powershell|cmd\.exe|conhost|uninstall|setup|update|installer|msiexec|rundll32|Microsoft\.Windows\.(Explorer|Search)/i.test(r.n)).sort((a, b) => b.t - a.t).slice(0, 80);
+  }
+  return { list, cpuOf, recents, close: h => post(Number(h), 0x10, 0, 0) };
+};

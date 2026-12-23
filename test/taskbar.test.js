@@ -17,7 +17,8 @@ const tmp = skip ? '' : fs.mkdtempSync(path.join(os.tmpdir(), 'tb-')), ps1 = pat
 if (!skip) {
   const s = fs.readFileSync(path.join(__dirname, '../taskbar.ps1'), 'utf8').replace(/\r\n/g, '\n'), a = s.indexOf('Add-Type @"'), b = s.indexOf('\n"@', a) + 3;
   // rejestr tez udawany: test nie moze dotknac prawdziwych ustawien paska
-  fs.writeFileSync(ps1, (s.slice(0, a) + FAKE + s.slice(b)).replace(/HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StuckRects3/, 'HKCU:\\Software\\SynDeskTestNieIstnieje'));
+  fs.writeFileSync(ps1, (s.slice(0, a) + FAKE + s.slice(b))  // muteksy z wlasna nazwa: dzialajacy na tym komputerze SynDesk trzyma prawdziwe i testowy demon od razu by sie konczyl
+    .replace(/Local\\SynDeskTaskbar(State|Daemon)/g, '$&' + process.pid).replace(/HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StuckRects3/, 'HKCU:\\Software\\SynDeskTestNieIstnieje'));
 }
 const mk = o => { const d = path.join(tmp, 'd' + ++n); fs.mkdirSync(d); for (const k in o) fs.writeFileSync(path.join(d, k), String(o[k])); return d; };
 const rd = (d, f) => { try { return fs.readFileSync(path.join(d, f), 'utf8').trim(); } catch { return null; } };

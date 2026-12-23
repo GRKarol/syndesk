@@ -1,0 +1,6 @@
+<!doctype html><html><head><meta charset="utf-8"><style>*{margin:0}html,body{width:100%;height:100%;overflow:hidden;background:#000}
+#bg{position:fixed;inset:-2vh;background-size:cover;background-position:center}#shade{position:fixed;inset:0;background:#000}</style></head><body><div id="bg"></div><div id="shade"></div><script>
+// sama tapeta, tak jak widac ja na pulpicie: obraz zaslony przy logowaniu
+const q=new URLSearchParams(location.search),u=q.get('u'),b=document.getElementById('bg');b.style.backgroundImage=`url("${u}")`;if(+q.get('b'))b.style.filter=`blur(${+q.get('b')}px)`;document.getElementById('shade').style.opacity=+q.get('d')||0;
+window.done=(async()=>{const i=new Image();i.src=u;try{await i.decode()}catch{}await new Promise(r=>setTimeout(r,250));return true})();
+</script></body></html>

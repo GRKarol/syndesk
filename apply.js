@@ -31,12 +31,12 @@ const range = { alpha: [0, 120], blur: [0, 30], sheen: [0, 150], lens: [0, 150],
 function clean(p, ctx) {
   const bad = [], c = {}, pick = (k, ok, v) => { if (p[k] === undefined) return; if (ok) c[k] = v === undefined ? p[k] : v; else bad.push(k + ': zla wartosc'); };
   if (!obj(p)) return { patch: {}, bad: ['plik ma byc obiektem JSON'] };
-  const KNOWN = ['preset', 'layout', 'wallpaper', 'dim', 'blur', 'position', 'lang', 'city', 'ui', 'anim', 'shortcuts', 'markets', 'keys', 'edgeOpen', 'h12', 'tempF', 'weekSun', 'note'];
+  const KNOWN = ['preset', 'layout', 'wallpaper', 'dim', 'blur', 'position', 'lang', 'city', 'ui', 'anim', 'shortcuts', 'markets', 'keys', 'edgeOpen', 'h12', 'tempF', 'weekSun', 'note', 'depthAuto', 'perf'];
   for (const k of Object.keys(p)) if (!KNOWN.includes(k)) bad.push(k + ': tego pola nie da sie ustawic z pliku');
   pick('preset', Object.prototype.hasOwnProperty.call(PR.PRESETS, p.preset)); if (p.layout !== undefined) { const l = layout(p.layout, bad); if (l) c.layout = l; }
   pick('wallpaper', typeof p.wallpaper === 'string' && !!ctx.isImage(p.wallpaper)); pick('dim', num(p.dim, 0, .8) !== null, num(p.dim, 0, .8)); pick('blur', num(p.blur, 0, 30) !== null, num(p.blur, 0, 30));
   pick('position', ['left', 'center', 'right'].includes(p.position)); pick('lang', ['pl', 'en'].includes(p.lang)); pick('city', str(p.city, 60) !== null, str(p.city, 60)); pick('note', str(p.note, 600) !== null, str(p.note, 600));
-  for (const k of ['edgeOpen', 'h12', 'tempF', 'weekSun']) pick(k, typeof p[k] === T);
+  for (const k of ['edgeOpen', 'h12', 'tempF', 'weekSun', 'depthAuto']) pick(k, typeof p[k] === T); pick('perf', ['auto', 'full', 'light'].includes(p.perf));
   if (p.ui !== undefined) {
     const u = {}, q = obj(p.ui) ? p.ui : {}; if (obj(q.glass)) { u.glass = {}; for (const k in range) { const v = num(q.glass[k], ...range[k]); if (v !== null) u.glass[k] = v; else if (q.glass[k] !== undefined) bad.push('ui.glass.' + k + ': ma byc liczba'); } }
     if (obj(q.accent)) { if (['wall', 'fixed'].includes(q.accent.mode)) u.accent = { mode: q.accent.mode }; if (/^#[0-9a-f]{6}$/i.test(q.accent.color)) u.accent = { ...u.accent, color: q.accent.color }; if (!u.accent) bad.push('ui.accent: mode wall albo fixed, color jako #rrggbb'); }

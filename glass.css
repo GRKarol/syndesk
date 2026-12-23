@@ -85,3 +85,12 @@ html,body{overflow:clip!important}
 .offb{padding:14px;white-space:normal}.offb .ot{font-weight:650;font-size:14px}.offb .od{font-size:12px;opacity:.7;margin:4px 0 12px;line-height:1.45}.offb .oa{display:flex;gap:8px;justify-content:flex-end}
 .pill.red{background:#ff5d5d;color:#1a0606;font-weight:600}.pill.red:hover{background:#ff7676}
 .pill.pri{background:var(--acc,#fff);color:var(--onacc,#14161f);font-weight:600}.pill.pri:hover{background:var(--acc,#fff);filter:brightness(1.1)}
+
+/* tryb lekki: te same ksztalty, bez warstw, ktore licza maski, filtry i wielkie cienie; ruch krotszy i tylko tam, gdzie cos znaczy */
+.lite .glass>.gbg2{display:none}
+.lite .glass{box-shadow:0 8px 20px rgba(0,0,0,.32),inset 0 0 0 1px rgba(255,255,255,.18),inset 0 1px 0 rgba(255,255,255,.36)}
+.lite .glass::before,.lite .glass::after{transition:none}.lite .glass::after{display:none}
+.lite .rise{transition:none;opacity:1;transform:none}.lite .slide{transition-duration:.16s}
+.lite .tile,.lite .btn,.lite .pill,.lite .row{transition:none}.lite .tile:hover,.lite .btn:hover,.lite .pill:hover{transform:none}
+.lite .ic img{filter:none}
+.lite #mkx{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;background:rgba(16,18,26,.96)!important}

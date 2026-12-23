@@ -30,7 +30,7 @@ html,body{background:#000}
 .ck-date{display:flex;align-items:center;gap:3vh}.ck-date .num{font-weight:300;font-size:27vh;line-height:.95;letter-spacing:-.04em}
 .ck-date .dnm{font-size:5vh;font-weight:400;line-height:1.1}.ck-date .dnm::first-letter{text-transform:uppercase}.ck-date .date{font-size:2.4vh;letter-spacing:.01em;text-transform:none;padding:0;margin:.8vh 0 0;opacity:.75}.ck-date .time{font-size:3.4vh;font-weight:500;margin-top:1.6vh}
 /* pierwszy plan tapety (gora, wiezowce) nad zegarem */
-#fg{position:absolute;inset:-2vh;background-size:cover;background-position:center;-webkit-mask-size:cover;-webkit-mask-position:center;-webkit-mask-repeat:no-repeat;pointer-events:none;z-index:2;display:none}
+#fg{position:absolute;inset:-2vh;background-size:cover;background-position:center;-webkit-mask-size:cover;-webkit-mask-position:center;-webkit-mask-repeat:no-repeat;pointer-events:none;z-index:2;display:none;opacity:0;transition:opacity .7s ease}.lite #fg{transition:none}
 #stage.deep #fg{display:block}#stage.deep .w{z-index:3}#stage.deep .w.deepck{z-index:1}body.edit #fg{display:none!important}
 /* pogoda */
 .wx{display:flex;align-items:center;gap:1.1vw;min-height:9vh}
@@ -159,7 +159,7 @@ const SYMS=[['btc','BTC'],['eth','ETH'],['^spx','S&P 500'],['^ndq','Nasdaq'],['e
 let wxCity,cfg=null,wx=null,mk=[],edit=false,saveT=0,lastSave='';
 let items=[],sel=0,mode=0,homeData=null,allApps=null,lastWheel=0,drag=null;
 const L=()=>cfg.layout||[];
-const ACC={white:'#f2f2f2',mint:'#7de8c0',amber:'#f3b562',rose:'#ef8ba4',sky:'#8cc4ff',violet:'#b49cff'};let mkCat=[],sleepy=false;api.mkCat().then(c=>{mkCat=c||[]});api.onSleepy(v=>{sleepy=v;if(!v){loadItems();perfTick()}});
+const ACC={white:'#f2f2f2',mint:'#7de8c0',amber:'#f3b562',rose:'#ef8ba4',sky:'#8cc4ff',violet:'#b49cff'};let mkCat=[],sleepy=false;api.mkCat().then(c=>{mkCat=c||[]});let covered=false;api.onCovered(v=>{covered=v;document.body.classList.toggle('covered',v);if(!v){loadItems();perfTick();paintWave()}});api.onSleepy(v=>{sleepy=v;if(!v){loadItems();perfTick()}});
 const wget=id=>L().find(w=>w.id===id);
 const uid=t=>t+Math.random().toString(36).slice(2,6);
 function save(){clearTimeout(saveT);saveT=setTimeout(()=>{lastSave=JSON.stringify(cfg.layout);api.setCfg({layout:cfg.layout})},250)}
@@ -239,13 +239,13 @@ function place(){
   else [...els].forEach((e,i)=>{const d=Math.abs(i-sel);e.style.setProperty('--s',d===0?1.28:d===1?1.02:d===2?.9:.8);e.style.setProperty('--o',d===0?1:d===1?.9:d<4?.75:.5)});
   if(st==='flow')root.querySelector('.rail').style.transform=`translateX(${-(sel*60)}px)`;
   const it=items[sel];root.querySelector('.lbl').textContent=it?(it.active&&it.title&&it.title!==it.name?`${it.name} · ${it.title.slice(0,50)}`:it.name):modeN()+(items.length?'':' · '+T('pusto','empty'))}
-async function loadItems(){if(sleepy)return;if(!document.querySelector('.w[data-t=dock]'))return;
+async function loadItems(){if(sleepy||covered)return;if(!document.querySelector('.w[data-t=dock]'))return;
   homeData=await api.home();if(mode===1&&!allApps)allApps=await api.allApps();
   const old=items[sel]&&items[sel].key;buildItems(true);const ni=items.findIndex(x=>x.key===old);if(ni>=0){sel=ni;place()}}
 async function setMode(m){mode=(m+3)%3;if(mode===1&&!allApps)allApps=await api.allApps();sel=0;buildItems();const l=document.querySelector('.w[data-t=dock] .lbl');if(l)l.textContent=modeN()+' · '+(items[0]?items[0].name:T('pusto','empty'))}
 const perfHtml=w=>{const o=w.o||{};const row=(k,n)=>`<div class="prow"><span>${n}</span><div class="bar"><i data-k="${k}"></i></div><b data-v="${k}">–</b></div>`;
   return `<div class="perf glass sm" data-acc="1">${o.cpu!==false?row('cpu','CPU'):''}${o.gpu?row('gpu','GPU'):''}${o.ram!==false?row('ram','RAM'):''}${o.disk?row('disk',LANG==='en'?'Disk':'Dysk'):''}</div>`};
-async function perfTick(){if(sleepy)return;const els=[...document.querySelectorAll('.w[data-t=perf]')];if(!els.length)return;
+async function perfTick(){if(sleepy||covered)return;const els=[...document.querySelectorAll('.w[data-t=perf]')];if(!els.length)return;
   const wantG=els.some(e=>((wget(e.dataset.id)||{}).o||{}).gpu);const p=await api.perf(wantG);
   els.forEach(e=>['cpu','gpu','ram','disk'].forEach(k=>{const b=e.querySelector(`[data-k=${k}]`);if(b&&p[k]!=null){b.style.width=p[k]+'%';e.querySelector(`[data-v=${k}]`).textContent=p[k]+'%'}}))}
 const mkHtml=()=>'<div class="mkw glass sm" data-acc="1"><div class="hd"><span class="nm"></span><span class="chg"></span></div><div class="vv">–</div><svg viewBox="0 0 100 40" preserveAspectRatio="none"></svg></div>';
@@ -331,22 +331,57 @@ function render(){
   for(const w of L()){
     const el=document.createElement('div');el.className='w'+(w.y<14?' edb':'');el.dataset.id=w.id;el.dataset.t=w.type;
     el.style.left=w.x+'%';el.style.top=w.y+'%';const oo=w.o||{};if(oo.bg&&oo.bg!=='glass')el.classList.add('bg-'+oo.bg);if(oo.ac&&ACC[oo.ac]){el.style.setProperty('--acc',ACC[oo.ac]);el.style.setProperty('--acc2',ACC[oo.ac]);el.style.setProperty('--acc3',ACC[oo.ac])}if(w.type==='wave'&&oo.wh)el.dataset.wh=oo.wh;el.style.transform=`scale(${w.s||1})`;el.style.setProperty('--is',(1/(w.s||1)).toFixed(3));
-    if(w.type==='clock'&&oo.depth)el.classList.add('deepck');el.innerHTML=`<div class="wc">${(HTML[w.type]||(()=>''))(w)}</div><div class="ed"><div class="btn" data-ed="min">${svg('x').replace('M6 6l12 12M18 6L6 18','M5 12h14')}</div><div class="btn" data-ed="plus">${PLUS('x')}</div><div class="btn" data-ed="opt">${svg('gear')}</div><div class="btn" data-ed="del">${svg('x')}</div></div>`;
+    el.innerHTML=`<div class="wc">${(HTML[w.type]||(()=>''))(w)}</div><div class="ed"><div class="btn" data-ed="min">${svg('x').replace('M6 6l12 12M18 6L6 18','M5 12h14')}</div><div class="btn" data-ed="plus">${PLUS('x')}</div><div class="btn" data-ed="opt">${svg('gear')}</div><div class="btn" data-ed="del">${svg('x')}</div></div>`;
     st.appendChild(el)}
   document.querySelectorAll('.w[data-t=clock]').forEach(el=>{const w=wget(el.dataset.id);if(w)tickClock(el,w)});
   drawFg();drawWx();drawMk();drawSc();drawCal();drawWorld();drawNote();paintCl();renderMedia();buildItems();perfTick();
   setTimeout(layoutGlassForce,30);setTimeout(layoutGlassForce,400)}
 // zegar za pierwszym planem: maska z pakietu dziala tylko z tapeta, do ktorej powstala, i tylko bez przesuniecia calej sceny
-let fgKey=null,fgMask='',hasMask=false;async function drawFg(){const on=!!L().find(w=>w.type==='clock'&&(w.o||{}).depth)&&(!cfg.position||cfg.position==='center'),wp=cfg.wallpaper||'';
-  if(fgKey!==wp){fgKey=wp;const q=await api.wallMask();if(fgKey!==wp)return;fgMask=q;hasMask=!!q}const m=on?fgMask:'',u=m?await api.wallUrl():'';if(fgKey!==wp)return;
-  const f=$('fg');$('stage').classList.toggle('deep',!!m);if(!f||!m)return;f.style.backgroundImage=`url("${u}")`;f.style.webkitMaskImage=`url("${m}")`;f.style.filter=`brightness(${1-Math.min(.6,cfg.dim)})`+(cfg.blur?` blur(${cfg.blur}px)`:'')}
+// Maski liczy program (depth.js) albo sa z pakietu. Tu decydujemy, czy zegar dalej da sie odczytac; jesli nie, zostaje z przodu.
+let fgMin=-1,fgKey=null,fgM={levels:[]},fgOn=-1,fgSeq=0;const MW=320;
+const deepOk=w=>{const o=w.o||{};return w.type==='clock'&&o.style!=='pill'&&(o.depth===undefined?cfg.depthAuto!==false:!!o.depth)};
+async function lowMask(l){if(l.a)return l;const im=new Image();im.src=l.u;await im.decode();const h=Math.round(MW*im.naturalHeight/im.naturalWidth),c=document.createElement('canvas');c.width=MW;c.height=h;const x=c.getContext('2d',{willReadFrequently:true});x.imageSmoothingQuality='high';x.drawImage(im,0,0,MW,h);const d=x.getImageData(0,0,MW,h).data;l.a=new Uint8Array(MW*h);for(let i=0;i<l.a.length;i++)l.a[i]=d[i*4+3];l.h=h;return l}
+// pokrycie prostokata ekranu przez pierwszy plan (0-1); maska lezy na ekranie tak jak tapeta (cover)
+function cover(l,r){const e=SH*.02,bw=SW+2*e,bh=SH+2*e,k=Math.max(bw/MW,bh/l.h),ox=(bw-MW*k)/2-e,oy=(bh-l.h*k)/2-e;let s=0,n=0;const x0=(r.x-ox)/k,x1=(r.x+r.w-ox)/k,y0=(r.y-oy)/k,y1=(r.y+r.h-oy)/k,q=6;
+  for(let i=0;i<q;i++)for(let j=0;j<q*2;j++){const x=x0+(x1-x0)*(i+.5)/q|0,y=y0+(y1-y0)*(j+.5)/(q*2)|0;n++;if(x>=0&&y>=0&&x<MW&&y<l.h)s+=l.a[y*MW+x]}return s/n/255}
+// prostokaty samych znakow (bez pustego miejsca nad i pod cyframi)
+const mctx=document.createElement('canvas').getContext('2d');
+function glyphs(el){const out=[],tw=document.createTreeWalker(el,NodeFilter.SHOW_TEXT),R=document.createRange();let n;while(n=tw.nextNode()){const cs=getComputedStyle(n.parentElement),fs=parseFloat(cs.fontSize);mctx.font=`${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+    for(let i=0;i<n.data.length;i++){if(/\s/.test(n.data[i]))continue;R.setStart(n,i);R.setEnd(n,i+1);const b=R.getBoundingClientRect();if(!b.width)continue;const m=mctx.measureText(cs.textTransform==='uppercase'?n.data[i].toUpperCase():n.data[i]),f=m.fontBoundingBoxAscent+m.fontBoundingBoxDescent||fs,k=b.height/f;
+      out.push({x:b.left,w:b.width,y:b.top+(m.fontBoundingBoxAscent-m.actualBoundingBoxAscent)*k,h:Math.max(2,(m.actualBoundingBoxAscent+m.actualBoundingBoxDescent)*k),fs,c:n.data[i]})}}
+  const mx=Math.max(0,...out.map(g=>g.fs));out.forEach(g=>g.big=g.fs>mx*.5);return out}
+function judge(l,g,o,held){const B=g.filter(q=>q.big&&/[\p{L}\p{N}]/u.test(q.c)),S=g.filter(q=>!q.big);if(!B.length)return 0;const ex=o.depth===true,tol=held?.07:0,cb=B.map(q=>cover(l,q)),cs=S.map(q=>cover(l,q)),ar=B.reduce((a,q)=>a+q.w*q.h,0),tot=cb.reduce((a,v,i)=>a+v*B[i].w*B[i].h,0)/ar,sm=cs.length?cs.reduce((a,v)=>a+v,0)/cs.length:0;
+  if(Math.max(...cb)>(ex?.56:o.spot?.36:.43)+tol||tot>(ex?.42:.28)+tol||sm>.05+tol||Math.max(0,...cs)>(o.spot?.12:.3)+tol)return 0;if(o.spot&&B.some(q=>cover(l,{...q,h:q.h*.4})>.3))return 0;return tot>=.015?tot:0}
+async function drawFg(){const wp=cfg.wallpaper||'',q=++fgSeq,ws=L().filter(deepOk),center=!cfg.position||cfg.position==='center';
+  if(ws.length&&fgKey!==wp){const m=await api.wallMask();if(q!==fgSeq)return;fgKey=m.wait?null:wp;fgM=m;fgOn=-1}
+  const f=$('fg'),st=$('stage');if(!f)return;const off=()=>{fgOn=-1;window.fgInfo=null;st.classList.remove('deep');f.style.opacity=0;st.querySelectorAll('.deepck').forEach(e=>e.classList.remove('deepck'))};
+  if(!ws.length||!center||!fgM.levels.length)return off();
+  try{for(const l of fgM.levels)await lowMask(l)}catch{return off()}if(document.fonts.status!=='loaded')await document.fonts.ready;const u=await api.wallUrl();if(q!==fgSeq||wp!==(cfg.wallpaper||''))return;
+  const C=ws.map(w=>({w,el:st.querySelector(`.w[data-id="${CSS.escape(w.id)}"]`)})).filter(c=>c.el&&!c.el.classList.contains('hide'));C.forEach(c=>c.g=glyphs(c.el.querySelector('.ck')||c.el));
+  let best=null;fgM.levels.forEach((l,i)=>{const s=C.map(c=>fgM.hand&&(c.w.o||{}).depth===true?1:judge(l,c.g,c.w.o||{},fgOn===i)),t=s.reduce((a,v)=>a+v,0);if(t>0&&(!best||t>best.t+(fgOn===best.i?.05:0)))best={i,t,s}});
+  window.fgInfo=best;if(!best)return off();
+  C.forEach((c,k)=>c.el.classList.toggle('deepck',best.s[k]>0));let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;C.forEach((c,k)=>{if(best.s[k])for(const g of c.g){x0=Math.min(x0,g.x);y0=Math.min(y0,g.y);x1=Math.max(x1,g.x+g.w);y1=Math.max(y1,g.y+g.h)}});
+  // tylko okolica zegara: reszta ekranu nie musi byc skladana drugi raz
+  const e=SH*.02,p=SH*.06;f.style.clipPath=`inset(${Math.max(0,y0-p+e)|0}px ${Math.max(0,SW-x1-p+e)|0}px ${Math.max(0,SH-y1-p+e)|0}px ${Math.max(0,x0-p+e)|0}px)`;
+  const l=fgM.levels[best.i];f.style.backgroundImage=`url("${u}")`;f.style.webkitMaskImage=`url("${l.u}")`;f.style.filter=`brightness(${1-Math.min(.6,cfg.dim)})`+(cfg.blur?` blur(${cfg.blur}px)`:'');
+  const was=st.classList.contains('deep');st.classList.add('deep');fgOn=best.i;if(!was)requestAnimationFrame(()=>requestAnimationFrame(()=>{if(q===fgSeq)f.style.opacity=1}));else f.style.opacity=1}
+// Ustawienie na zyczenie: najblizsze miejsce, w ktorym pierwszy plan zaslania dolny kawalek godziny, a calosc dalej da sie odczytac i nic sie nie naklada
+const spotMsg=r=>r==='wait'?T('Jeszcze liczę tę tapetę, spróbuj za chwilę','Still working on this wallpaper, try again shortly'):T('Na tej tapecie nie ma dobrego miejsca','No good spot on this wallpaper');
+async function placeClock(id){const w=id?wget(id):L().find(deepOk);if(!w||!deepOk(w))return 'none';const m=await api.wallMask();if(m.wait)return 'wait';if(!m.levels.length)return 'none';for(const l of m.levels)await lowMask(l);
+  const st=$('stage'),el=st.querySelector(`.w[data-id="${CSS.escape(w.id)}"]`),box=el.firstChild.getBoundingClientRect(),g=glyphs(el.querySelector('.ck')||el),o=w.o||{},x0=Math.min(...g.map(q=>q.x)),y0=Math.min(...g.map(q=>q.y)),x1=Math.max(...g.map(q=>q.x+q.w)),y1=Math.max(...g.map(q=>q.y+q.h));
+  const R=[...st.querySelectorAll('.w:not(.hide)')].filter(e=>e!==el&&e.dataset.t!=='wave').map(e=>e.firstChild.getBoundingClientRect()).filter(r=>r.width),mx=SW*.03,my=SH*.04;let best=null;
+  for(let X=mx;X<=SW-mx-(x1-x0);X+=SW/64)for(let Y=my;Y<=SH-my-(y1-y0);Y+=SH/54){const dx=X-x0,dy=Y-y0;if(R.some(r=>X<r.right+12&&X+x1-x0>r.left-12&&Y<r.bottom+12&&Y+y1-y0>r.top-12))continue;const G=g.map(q=>({...q,x:q.x+dx,y:q.y+dy}));
+    for(const l of m.levels){const t=judge(l,G,{spot:1},false);if(t<.05)continue;const s=Math.min(t,.15)/.15-.5*Math.hypot(dx/SW,dy/SH);if(!best||s>best.s)best={s,dx,dy}}}
+  if(!best)return 'none';w.x=+(w.x+best.dx/SW*100).toFixed(2);w.y=+(w.y+best.dy/SH*100).toFixed(2);if(cfg.position&&cfg.position!=='center'){cfg.position='center';api.setCfg({position:'center'})}fgOn=-1;save();render();return 'ok'}
+api.onSpot(async()=>api.spotDone(await placeClock()));
+api.onItems(()=>{if(cfg)loadItems()});api.onWallMask(()=>{fgKey=null;if(cfg)drawFg()});
 function applyText(){const m=(cfg.ui&&cfg.ui.text)||'auto';document.body.classList.toggle('dk',m==='dark'||(m==='auto'&&bgLum>.55))}
 window.onGlass=()=>{if(cfg)applyText()};
 function applyPos(){const st=$('stage');if(edit||!cfg.position||cfg.position==='center'){st.style.transform='';return}
   const ws=[...st.querySelectorAll('.w:not(.hide)')].map(e=>e.firstChild.getBoundingClientRect()).filter(r=>r.width);if(!ws.length)return;const cur=new DOMMatrix(getComputedStyle(st).transform).m41||0;
   const l=Math.min(...ws.map(r=>r.left))-cur,R=Math.max(...ws.map(r=>r.right))-cur;const dx=cfg.position==='left'?SW*.04-l:SW*.96-R;st.style.transform=`translateX(${Math.round(dx)}px)`}
 function applyBase(){applyText();drawFg();setTimeout(applyPos,60);$('shade').style.opacity=Math.min(.6,cfg.dim);$('bg').style.filter=cfg.blur?`blur(${cfg.blur}px)`:'none';
-  api.wallMask().then(m=>{hasMask=!!m});api.wallUrl().then(u=>$('bg').style.backgroundImage=u?`url("${u}")`:'radial-gradient(circle at 30% 20%,#2b2b36,#0c0c10 70%)')}
+  api.wallUrl().then(u=>$('bg').style.backgroundImage=u?`url("${u}")`:'radial-gradient(circle at 30% 20%,#2b2b36,#0c0c10 70%)')}
 
 /* ---------- zdarzenia sceny ---------- */
 const stage=$('stage');
@@ -466,7 +501,7 @@ stage.addEventListener('pointermove',e=>{if(!dg)return;
 stage.addEventListener('pointerup',()=>{$('guides').innerHTML='';if(!dg)return;dg=null;save();setTimeout(layoutGlassForce,30)});
 const seg=(label,key,opts,w)=>`<div><label>${label}</label><div class="sg">${opts.map(([v,n])=>`<button data-k="${key}" data-v="${v}" class="${String((w.o||{})[key]??opts[0][0])===String(v)?'on':''}">${n}</button>`).join('')}</div></div>`;
 function openPop(el,w){const o=w.o||{};let h='';
-  if(w.type==='clock'){h=seg('Styl','style',[['skew','Skos'],['minimal','Cienki'],['giant','Wielki'],['word','Słowo'],['wide','Szeroki'],['date','Data'],['stack','Stos'],['mono','Konsola'],['pill','Szkło']],w)+seg('Czcionka','font',Object.keys(FONTS).map(k=>[k,k]),w)+seg('Kolor','color',[['white','Biały'],['cream','Kremowy'],['acc','Akcent']],w)+seg('Wyrównanie','al',[['left','Do lewej'],['center','Do środka'],['right','Do prawej']],w)+(hasMask?seg('Za pierwszym planem tapety','depth',[[false,'Nie'],[true,'Tak']],w):'')+seg('Data','date',[[true,'Tak'],[false,'Nie']],w)+seg('Sekundy','sec',[[false,'Nie'],[true,'Tak']],w)+(!o.style||o.style==='skew'?seg('Dzień tygodnia','day',[[true,'Tak'],[false,'Nie']],w):'')}
+  if(w.type==='clock'){h=seg('Styl','style',[['skew','Skos'],['minimal','Cienki'],['giant','Wielki'],['word','Słowo'],['wide','Szeroki'],['date','Data'],['stack','Stos'],['mono','Konsola'],['pill','Szkło']],w)+seg('Czcionka','font',Object.keys(FONTS).map(k=>[k,k]),w)+seg('Kolor','color',[['white','Biały'],['cream','Kremowy'],['acc','Akcent']],w)+seg('Wyrównanie','al',[['left','Do lewej'],['center','Do środka'],['right','Do prawej']],w)+(o.style!=='pill'?seg('Za pierwszym planem tapety','depth',cfg.depthAuto!==false?[[true,'Tak'],[false,'Nie']]:[[false,'Nie'],[true,'Tak']],w)+(deepOk(w)?`<div><div class="sg"><button data-a="spot">${T('Ustaw zegar przy krawędzi pierwszego planu','Place the clock at the foreground edge')}</button></div></div>`:''):'')+seg('Data','date',[[true,'Tak'],[false,'Nie']],w)+seg('Sekundy','sec',[[false,'Nie'],[true,'Tak']],w)+(!o.style||o.style==='skew'?seg('Dzień tygodnia','day',[[true,'Tak'],[false,'Nie']],w):'')}
   else if(w.type==='weather')h=seg('Wyrównanie','al',[['left','Do lewej'],['right','Do prawej']],w);
   else if(w.type==='market')h=seg('Instrument','sym',mkCat.length?mkCat.map(m=>[m.id,m.n]):SYMS,w);
   else if(w.type==='wave')h=seg('Wysokość','wh',[['m','Średnia'],['s','Niska'],['l','Wysoka']],w);
@@ -477,26 +512,28 @@ function openPop(el,w){const o=w.o||{};let h='';
   h+=seg('Kolor akcentu','ac',[['theme','Motyw'],['white','Biały'],['mint','Mięta'],['amber','Bursztyn'],['rose','Róż'],['sky','Niebo'],['violet','Fiolet']],w);
   const pop=$('pop');pop.innerHTML=h;pop.classList.add('on');
   const r=el.getBoundingClientRect();pop.style.left=Math.max(10,Math.min(SW-340,r.left))+'px';pop.style.top=Math.max(70,Math.min(SH-pop.offsetHeight-10,r.bottom+16))+'px';
-  pop.querySelectorAll('button').forEach(b=>b.onclick=()=>{let v=b.dataset.v;if(v==='true')v=true;else if(v==='false')v=false;const cur=wget(w.id);if(!cur)return;cur.o={...(cur.o||{}),[b.dataset.k]:v};save();render();buildBar();loadMk();const ne=document.querySelector(`.w[data-id="${w.id}"]`);if(ne){ne.classList.add('sel');openPop(ne,cur)}});
+  const sp=pop.querySelector('[data-a=spot]');if(sp)sp.onclick=async()=>{const r=await placeClock(w.id);if(r!=='ok'){sp.textContent=spotMsg(r);return}const ne=document.querySelector(`.w[data-id="${w.id}"]`),cur=wget(w.id);if(ne&&cur){ne.classList.add('sel');openPop(ne,cur)}};
+  pop.querySelectorAll('button[data-k]').forEach(b=>b.onclick=()=>{let v=b.dataset.v;if(v==='true')v=true;else if(v==='false')v=false;const cur=wget(w.id);if(!cur)return;cur.o={...(cur.o||{}),[b.dataset.k]:v};save();render();buildBar();loadMk();const ne=document.querySelector(`.w[data-id="${w.id}"]`);if(ne){ne.classList.add('sel');openPop(ne,cur)}});
   setTimeout(layoutGlassForce,30)}
 function closePop(){$('pop').classList.remove('on')}
 
 /* ---------- start ---------- */
 function schedTick(){const anySec=L().some(w=>(w.type==='clock'||w.type==='world')&&(w.o||{}).sec),d=new Date();
-  setTimeout(()=>{document.querySelectorAll('.w[data-t=clock]').forEach(el=>{const w=wget(el.dataset.id);if(w)tickClock(el,w)});drawWorld();drawCal();schedTick()},anySec?1000-d.getMilliseconds():(60-d.getSeconds())*1000-d.getMilliseconds()+30)}
+  setTimeout(()=>{document.querySelectorAll('.w[data-t=clock]').forEach(el=>{const w=wget(el.dataset.id);if(w)tickClock(el,w)});drawWorld();drawCal();schedTick();const mn=new Date().getMinutes();if(mn!==fgMin){fgMin=mn;drawFg()}},anySec?1000-d.getMilliseconds():(60-d.getSeconds())*1000-d.getMilliseconds()+30)}
 async function refreshWx(){if(!L().some(w=>w.type==='weather'))return;wx=await api.weather();drawWx()}
 window.onLang=()=>{if(!cfg)return;document.querySelectorAll('.w[data-t=clock]').forEach(el=>{const w=wget(el.dataset.id);if(w)tickClock(el,w)});drawWx();drawCal();drawWorld();drawNote()};
 bindClaude(paintCl);
 api.onMedia(m=>{media=m||{ok:false};mediaAt=Date.now();renderMedia()});api.media().then(m=>{media=m||{ok:false};mediaAt=Date.now();renderMedia()});
+const T0D=Math.round(performance.now());let T1D=0;
 (async()=>{
-  cfg=await api.getCfg();
+  cfg=await api.getCfg();T1D=Math.round(performance.now());
   api.onCfg(c=>{const same=JSON.stringify(c.layout)===JSON.stringify(cfg.layout);cfg=c;if(c.city!==wxCity){wxCity=c.city;setTimeout(refreshWx,300)}applyBase();if(same){drawSc();buildItems(true);document.querySelectorAll('.w[data-t=clock]').forEach(el=>{const w=wget(el.dataset.id);if(w)tickClock(el,w)});drawWx();drawCal();drawWorld();drawNote()}else{render();refreshWx();loadMk();if(edit)buildBar()}});
   // gotowosc dla zaslony: tapeta zdekodowana, dock policzony (najwyzej 2,5 s) i dwie klatki narysowane
   const paint=()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))),cap=(p,ms)=>Promise.race([Promise.resolve(p).catch(()=>{}),new Promise(r=>setTimeout(r,ms))]);
-  const settle=async tok=>{const im=new Image();im.src=await api.wallUrl()||'';await Promise.all([im.src?cap(im.decode(),4000):0,cap(loadItems(),2500)]);layoutGlass();await cap(paint(),1000);api.deskReady(tok)};
+  const settle=async tok=>{const R={skrypt:T0D,ustawienia:T1D},now=()=>Math.round(performance.now());const im=new Image();im.src=await api.wallUrl()||'';await Promise.all([im.src?cap(im.decode(),4000).then(()=>{R.tapeta=now()}):0,cap(loadItems(),2500).then(()=>{R.dock=now()})]);layoutGlass();await cap(paint(),1000);R.klatka=now();api.deskReady(tok,R)};
   api.onReadyAsk(settle);
   wxCity=cfg.city;applyBase();render();loadGlass();refreshWx();loadMk();settle(0);schedTick();
   setInterval(refreshWx,20*60*1000);setInterval(loadMk,10*60*1000);setInterval(loadItems,8000);setInterval(perfTick,5000);
-  setInterval(()=>{if(media.ok&&media.playing)paintWave()},2500);
+  setInterval(()=>{if(media.ok&&media.playing&&!covered&&!sleepy&&!cfg.lite)paintWave()},2500);
 })();
 </script></body></html>

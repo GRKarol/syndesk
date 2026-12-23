@@ -1,6 +1,6 @@
 {
   "name": "syndesk",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "SynDesk: pulpit ze szklanymi panelami, widzetami i kolorami z tapety. Windows 11, Linux, macOS",
   "main": "main.js",
   "scripts": {
@@ -59,6 +59,7 @@
         "sysd.ps1",
         "taskbar.ps1",
         "shell.ps1",
+        "bin/SynDeskBoot.exe",
         "SynDesk taskbar.vbs",
         "Przywroc Windows.bat",
         "!node_modules/@koromix/koffi-{linux,darwin,freebsd,openbsd,musl}*/**"

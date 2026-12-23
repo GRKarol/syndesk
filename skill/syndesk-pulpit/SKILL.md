@@ -43,12 +43,14 @@ Wszystkie są opcjonalne. Pole pominięte zostaje bez zmian, ale `layout` i `sho
 | `keys` | np. `{"panel":"Ctrl+Shift+F9"}` |
 | `note` | tekst widgetu Notatka, do 600 znaków |
 | `h12`, `tempF`, `weekSun`, `edgeOpen` | `true` / `false` |
+| `depthAuto` | `true` / `false`, zegar za pierwszym planem tapety |
+| `perf` | `auto`, `full`, `light` (tryb lekki dla słabszego komputera) |
 
 Widget: `{"type":"clock","x":5,"y":9,"s":1,"o":{"style":"minimal"}}`. `x` i `y` to lewy górny róg w procentach ekranu, `s` to skala 0.4–3.
 
 Rozmiary przy `s` = 1 na ekranie 1920×1080, w pikselach: clock 470×310 (minimal 470×205, stack 470×345, mono 470×80, pill 420×120, giant 780×350, word 900×235, wide 1240×210, date 700×285), weather 190×105, wave 445×76, music 380×136, dock 780×130 (grid do 780×330), perf 260×108, market 300×166, shortcuts 490×100, cal 252×244, world 150×80, note 250×100, claude 165×38. `dock`, `music`, `wave`, `shortcuts`, `note` i `claude` mogą być tylko raz.
 
-Opcje zegara w `o`: `style` (`skew`, `minimal`, `giant`, `word`, `wide`, `date`, `stack`, `mono`, `pill`), `font`, `color` (`white`, `cream`, `acc`), `al` (`left`, `center`, `right`), `date`, `sec`, `day`, `depth`. `depth: true` chowa zegar za górą albo wieżowcami, ale tylko na tapetach `syndesk-szczyt-i-ksiezyc.jpg` i `syndesk-miasto-noca.jpg`. Pogoda przyjmuje `al`: `left` albo `right`. Każdy widget przyjmuje `bg`: `glass`, `clear`, `dark`.
+Opcje zegara w `o`: `style` (`skew`, `minimal`, `giant`, `word`, `wide`, `date`, `stack`, `mono`, `pill`), `font`, `color` (`white`, `cream`, `acc`), `al` (`left`, `center`, `right`), `date`, `sec`, `day`, `depth`. SynDesk sam wykrywa pierwszy plan każdej tapety i chowa za nim zegar, jeśli ten stoi przy krawędzi góry, drzewa czy budynku i godzina jest dalej czytelna. `depth: false` wyłącza to dla jednego zegara, `depth: true` włącza mimo wyłączonego ustawienia ogólnego. Najlepiej wygląda styl `giant` zasłonięty od dołu w około jednej piątej. Dla `pill` nie działa. Pogoda przyjmuje `al`: `left` albo `right`. Każdy widget przyjmuje `bg`: `glass`, `clear`, `dark`.
 
 Kroki skrótu, każdy w osobnej linii: `url https://…`, `app Nazwa programu`, `open ścieżka`, `wait 2`. Nazwy programów bierz z `info.apps`.
 

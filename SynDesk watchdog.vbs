@@ -22,5 +22,10 @@ For Each p In c
   End If
 Next
 L "straznik: SynDesk nie dziala, uruchamiam"
+b0 = sh.ExpandEnvironmentStrings("%APPDATA%") & "\SynDesk\boot"
+If fso.FileExists(b0 & "\SynDeskBoot.exe") And fso.FileExists(sh.ExpandEnvironmentStrings("%APPDATA%") & "\SynDesk\boot.ini") Then
+  sh.Run """" & b0 & "\SynDeskBoot.exe"" --boot", 0, False
+  WScript.Quit 0
+End If
 sh.CurrentDirectory = dir
 sh.Run """" & dir & "\node_modules\electron\dist\electron.exe"" """ & dir & """", 0, False

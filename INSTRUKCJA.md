@@ -4,7 +4,7 @@ Instrukcja dla osoby, która ustawia wszystko sama. Jeśli wolisz zlecić to asy
 
 SynDesk zakłada na pulpit tapetę z zegarem, pogodą, muzyką i paskiem programów. Z lewej krawędzi ekranu wysuwa się panel z wyszukiwarką, z górnej pasek z głośnością, Wi-Fi i zasilaniem. Nie zmienia plików systemu i da się go wyłączyć jednym przyciskiem.
 
-Stan na wersję 1.4.0: Windows 11 to główny system, Linux działa w środowisku X11, a wersja na macOS nie była jeszcze uruchomiona na prawdziwym Macu.
+Stan na wersję 1.5.0: Windows 11 to główny system, Linux działa w środowisku X11, a wersja na macOS nie była jeszcze uruchomiona na prawdziwym Macu.
 
 ## 1. Instalacja
 
@@ -12,7 +12,7 @@ Wybierz swój system. Jeśli masz folder ze źródłami zamiast gotowej paczki, 
 
 ### Windows 11
 
-1. Uruchom `SynDesk-Setup-1.4.0.exe`.
+1. Uruchom `SynDesk-Setup-1.5.0.exe`.
 2. Instalator nie jest podpisany, więc Windows może pokazać okno „System Windows ochronił ten komputer”. Kliknij **Więcej informacji**, potem **Uruchom mimo to**. Zrób to tylko wtedy, gdy masz plik z zaufanego źródła.
 3. Instalator nie zadaje pytań i nie potrzebuje praw administratora. Po chwili SynDesk otworzy się sam.
 
@@ -21,9 +21,9 @@ Później uruchomisz go z menu Start, wpisując `SynDesk`.
 ### Linux
 
 1. Otwórz terminal w folderze z pobranym plikiem.
-2. Nadaj plikowi prawo do uruchamiania: `chmod +x SynDesk-1.4.0-*.AppImage`
-3. Uruchom go: `./SynDesk-1.4.0-x86_64.AppImage` (na procesorze ARM plik ma w nazwie `arm64`).
-4. Jeśli zobaczysz błąd o FUSE, uruchom tak: `APPIMAGE_EXTRACT_AND_RUN=1 ./SynDesk-1.4.0-x86_64.AppImage`
+2. Nadaj plikowi prawo do uruchamiania: `chmod +x SynDesk-1.5.0-*.AppImage`
+3. Uruchom go: `./SynDesk-1.5.0-x86_64.AppImage` (na procesorze ARM plik ma w nazwie `arm64`).
+4. Jeśli zobaczysz błąd o FUSE, uruchom tak: `APPIMAGE_EXTRACT_AND_RUN=1 ./SynDesk-1.5.0-x86_64.AppImage`
 
 Trzymaj plik w stałym miejscu, na przykład w `~/Aplikacje`. Autostart zapamiętuje jego ścieżkę, więc po przeniesieniu trzeba go wyłączyć i włączyć ponownie.
 
@@ -96,10 +96,23 @@ Własną tapetę dodasz w sekcji **Tapeta**, przyciskiem **Dodaj obrazy…**. Po
 1. Kliknij prawym przyciskiem pusty fragment pulpitu i wybierz **Edytuj pulpit**.
 2. U góry pojawi się pasek z widgetami. Kliknij nazwę, żeby dodać widget.
 3. Przeciągnij widget w wybrane miejsce. Po najechaniu na niego pojawiają się przyciski: minus i plus zmieniają rozmiar, koło zębate otwiera opcje, krzyżyk usuwa.
-4. Zegar ma dziewięć stylów, dwanaście czcionek i trzy kolory. Na dwóch tapetach, „Szczyt” i „Miasto”, można go schować za górą lub wieżowcami.
+4. Zegar ma dziewięć stylów, dwanaście czcionek i trzy kolory.
 5. Kliknij **Gotowe**.
 
 Przycisk **Dopasuj do tapety** rozmieści widgety sam, w spokojnych miejscach obrazu.
+
+### Zegar za pierwszym planem
+
+SynDesk sam znajduje na tapecie górę, drzewo, budynek, zwierzę albo osobę i chowa za nimi kawałek zegara. Działa to też na Twoich zdjęciach. Nową tapetę liczy raz, w tle, przez kilka do kilkunastu sekund. Zdjęcie nie opuszcza komputera.
+
+- Efekt widać tylko wtedy, gdy zegar stoi przy krawędzi takiego kształtu. Żeby nie szukać miejsca ręcznie, otwórz ustawienia, sekcję **System**, i w wierszu **Zegar za pierwszym planem tapety** kliknij **Ustaw zegar**.
+- Jeśli tapeta nie ma wyraźnego pierwszego planu albo godzina byłaby nieczytelna, zegar zostaje z przodu.
+- Przełącznik w tym samym wierszu włącza i wyłącza efekt dla wszystkich zegarów. Dla jednego zegara zmienisz to w jego opcjach (**Edytuj pulpit**, koło zębate).
+- Styl „Szkło” zawsze zostaje z przodu.
+
+### Słabszy komputer
+
+W ustawieniach, w sekcji **System**, jest wiersz **Wydajność**. **Auto** sam włącza tryb lekki na słabszym sprzęcie. **Lekka** daje mniej cieni i animacji i zużywa mniej pamięci, ale panel boczny otwiera się za pierwszym razem trochę wolniej.
 
 ### Skróty
 
@@ -120,13 +133,19 @@ W ustawieniach, w sekcji **Układ i język**, wpisz swoje miasto. Puste pole ozn
 
 Obecny wygląd zapiszesz jako własny preset pod listą układów. Kopie ustawień powstają same, także przed każdą zmianą presetu. Wrócisz do nich w sekcji **Kopie ustawień**, przyciskiem **Przywróć**.
 
-## 5. Wyłączenie i powrót do zwykłego pulpitu
+## 5. Start razem z komputerem
 
-Otwórz ustawienia i na samym dole, w wierszu **Wyłącz SynDesk**, kliknij **Wyłącz**, a potem potwierdź. Ta sama opcja jest w menu ikony SynDeska przy zegarze. Komputer działa dalej, a na Windows wracają pasek zadań i ikony.
+W ustawieniach, w sekcji **System**, włącz **Uruchamiaj z Windows** (na innych systemach nazwa jest podobna). Na Windows zaraz po zalogowaniu pojawia się Twoja tapeta, a widgety dochodzą, gdy SynDesk jest gotowy. Klawisz Shift trzymany podczas logowania pomija SynDeska ten jeden raz.
+
+Jeśli chcesz, żeby pulpit Windows nie pokazał się nawet na chwilę, jest wersja próbna **SynDesk zamiast Eksploratora** w tej samej sekcji. Przeczytaj najpierw opis przy przycisku. Zwykły pulpit wraca po **Ctrl+Alt+Shift+E**.
+
+## 6. Wyłączenie i powrót do zwykłego pulpitu
+
+Otwórz ustawienia i na samym dole, w wierszu **Wyłącz SynDesk**, kliknij **Wyłącz**, a potem potwierdź. Możesz też otworzyć panel boczny, wpisać `zakończ syndesk` i nacisnąć Enter dwa razy. Ta sama opcja jest w menu ikony SynDeska przy zegarze. Komputer działa dalej, a na Windows wracają pasek zadań i ikony.
 
 Jeśli na Windows pasek zadań nie wróci, uruchom `Przywroc Windows.bat` z folderu programu. Po instalacji leży on w `%LOCALAPPDATA%\Programs\SynDesk\resources\app`. Tę ścieżkę możesz wkleić w pasek adresu Eksploratora plików.
 
-## 6. Odinstalowanie
+## 7. Odinstalowanie
 
 Najpierw wyłącz autostart w ustawieniach (sekcja **System**) i wyłącz SynDeska.
 
@@ -146,7 +165,7 @@ Tapety leżą osobno, w folderze `SynDesk` wewnątrz Twojego folderu z obrazami.
 
 Jeśli zmieniałeś lub zmieniałaś kursor w SynDesku, przed odinstalowaniem wybierz w sekcji **Kursor myszy** pozycję **Windows**. Tło ekranu blokady zmienisz z powrotem w ustawieniach Windows.
 
-## 7. Najczęstsze kłopoty
+## 8. Najczęstsze kłopoty
 
 | Problem | Co zrobić |
 |---|---|
@@ -155,4 +174,6 @@ Jeśli zmieniałeś lub zmieniałaś kursor w SynDesku, przed odinstalowaniem wy
 | Napisy słabo widać | Ustaw **Kolor napisów na pulpicie** na Jasne albo Ciemne, albo zwiększ przyciemnienie tapety. |
 | Nie ma odtwarzacza na pulpicie | Widget muzyki pokazuje się dopiero, gdy coś gra. |
 | Brak pogody lub kursów | Potrzebują internetu. Sprawdź też nazwę miasta. |
+| Zegar nie chowa się za obrazem | Kliknij **Ustaw zegar** w ustawieniach, w sekcji **System**. Jeśli zobaczysz „Brak dobrego miejsca”, ta tapeta albo ten styl zegara się nie nadaje. Najlepiej działa „Wielki”. |
+| Komputer jest wolny | Ustaw **Wydajność** na **Lekka**. |
 | Funkcja jest wyszarzona | Ten system jej nie ma. Powód jest napisany obok. |

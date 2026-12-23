@@ -157,7 +157,11 @@ public static class Guard {
 function Rot13($s) { -join ($s.ToCharArray() | % { $c = [int]$_; if ($c -ge 65 -and $c -le 90) { [char](($c - 65 + 13) % 26 + 65) } elseif ($c -ge 97 -and $c -le 122) { [char](($c - 97 + 13) % 26 + 97) } else { $_ } }) }
 
 function Get-Status {
-  $ps = [System.Windows.Forms.SystemInformation]::PowerStatus
+  # kazda czesc osobno: brak glosnika, baterii albo radia nie moze zabrac reszty stanu. -1 = nie ma takiego urzadzenia
+  $vol = -1; $mute = $false
+  try { $vol = [Vol]::Get(); $mute = [Vol]::Muted() } catch { $vol = -1; $mute = $false }
+  $ps = $null; $pct = 100; $hasBatt = $false; $charging = $true; $mins = -1
+  try { $ps = [System.Windows.Forms.SystemInformation]::PowerStatus; $pct = [math]::Max(0, [math]::Min(100, [int]([math]::Round($ps.BatteryLifePercent * 100)))); $charging = ($ps.PowerLineStatus -eq 'Online'); $hasBatt = ("$($ps.BatteryChargeStatus)" -notmatch 'NoSystemBattery|Unknown'); $mins = $ps.BatteryLifeRemaining } catch {}
   $bright = -1
   try { $b = Get-CimInstance -Namespace root/wmi -ClassName WmiMonitorBrightness; if ($b) { $bright = [int]@($b)[0].CurrentBrightness } } catch {}
   $wifi = 'Off'; $bt = 'Off'; $btOk = $false; $wifiOk = $false
@@ -166,11 +170,10 @@ function Get-Status {
   try { foreach ($n in [System.Net.NetworkInformation.NetworkInterface]::GetAllNetworkInterfaces()) { if ($n.NetworkInterfaceType -eq 'Wireless80211' -and $n.OperationalStatus -eq 'Up') { $conn = $true } } } catch {}
   $eth = $false
   try { foreach ($n in [System.Net.NetworkInformation.NetworkInterface]::GetAllNetworkInterfaces()) { if ($n.NetworkInterfaceType -eq 'Ethernet' -and $n.OperationalStatus -eq 'Up' -and $n.Description -notmatch 'Virtual|VMware|Hyper-V|Tailscale|Bluetooth|WSL') { $eth = $true } } } catch {}
-  $pct = [int]([math]::Round($ps.BatteryLifePercent * 100))
   [ordered]@{
-    vol = [Vol]::Get(); mute = [Vol]::Muted(); bright = $bright
-    batt = $pct; charging = ($ps.PowerLineStatus -eq 'Online'); hasBatt = ($ps.BatteryChargeStatus -notmatch 'NoSystemBattery')
-    mins = $ps.BatteryLifeRemaining
+    vol = $vol; mute = $mute; bright = $bright
+    batt = $pct; charging = $charging; hasBatt = $hasBatt
+    mins = $mins
     wifi = $wifi; wifiOk = $wifiOk; wifiConn = $conn; eth = $eth; bt = $bt; btOk = $btOk
   } | ConvertTo-Json -Compress
 }

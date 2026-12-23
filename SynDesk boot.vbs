@@ -1,4 +1,12 @@
 ' SynDesk: start przy logowaniu z ponawianiem i logiem (bez okien)
+' od wersji 1.5 cala robote robi SynDeskBoot.exe (zaslona od razu, zwykly priorytet, pasek); reszta tego skryptu to droga zapasowa, gdy pliku nie ma
+Set fs0 = CreateObject("Scripting.FileSystemObject")
+Set sh0 = CreateObject("WScript.Shell")
+b0 = sh0.ExpandEnvironmentStrings("%APPDATA%") & "\SynDesk\boot"
+If fs0.FileExists(b0 & "\SynDeskBoot.exe") And fs0.FileExists(sh0.ExpandEnvironmentStrings("%APPDATA%") & "\SynDesk\boot.ini") Then
+  sh0.Run """" & b0 & "\SynDeskBoot.exe"" --boot", 0, False
+  WScript.Quit 0
+End If
 Set sh = CreateObject("WScript.Shell")
 Set fso = CreateObject("Scripting.FileSystemObject")
 Set wmi = GetObject("winmgmts:\\.\root\cimv2")

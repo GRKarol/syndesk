@@ -17,6 +17,8 @@ app.whenReady().then(async () => {
     ok('kreator na pierwszym starcie', await until(() => win('setup.html'), 15000)); await sleep(2500); await shot('setup.html');
     ok('kreator: pulpit ma widzety', (JSON.parse(fs.readFileSync(path.join(DATA, 'config.json'), 'utf8')).layout || []).length > 1);
     await js('setup.html', 'api.setupDone({notify:true,edgeOpen:true,autostart:false});1'); await sleep(3000); ok('kreator sie zamyka', !win('setup.html'));
+    // slabsza maszyna (np. w CI) startuje w trybie lekkim, bez panelu w pamieci: proba potrzebuje go od razu
+    await js('desk.html', "api.setCfg({perf:'full'});1"); ok('panel w pamieci', await until(() => win('panel.html') && !win('panel.html').webContents.isLoading() && win('topbar.html') && !win('topbar.html').webContents.isLoading(), 15000), log());
     ok('okno pulpitu widoczne', win('desk.html') && win('desk.html').isVisible());
     const apps = await until(async () => { const a = await js('panel.html', 'api.allApps()'); return a.length ? a : null; }, 30000); ok('lista programow niepusta', apps, log());
     const st = await js('topbar.html', 'api.sys()'); ok('stan systemu', st && typeof st.vol === 'number' && typeof st.batt === 'number', JSON.stringify(st));
@@ -27,8 +29,14 @@ app.whenReady().then(async () => {
     await js('panel.html', "document.getElementById('tgl').click();1"); await sleep(400); ok('zasilanie: pytanie', /komputer|computer/i.test(await js('panel.html', "document.getElementById('off').textContent")));
     await js('panel.html', "document.querySelector('[data-off=no]').click();1"); await sleep(400); ok('zasilanie: Anuluj nic nie robi', !/zasilanie/.test(log()), log());
     await js('panel.html', "document.getElementById('tgl').click();document.querySelector('[data-off=yes]').click();1"); await sleep(800); ok('zasilanie: polecenie tylko w logu (DRY)', /zasilanie DRY: /.test(log()), log());
+    // pierwszy plan nieznanego zdjecia: kopia tapety z dopisanym bajtem nie pasuje do gotowych masek, wiec program musi ja policzyc sam
+    const wall = path.join(app.getPath('temp'), 'syn-proba-' + process.pid + '.jpg'); fs.writeFileSync(wall, Buffer.concat([fs.readFileSync(path.join(__dirname, '../assets/walls/syndesk-szczyt-i-ksiezyc.jpg')), Buffer.from([0])]));
+    await js('desk.html', `api.setCfg({wallpaper:${JSON.stringify(wall)},layout:[{id:'z',type:'clock',x:5,y:8,s:1.1,o:{style:'skew'}}]});1`); const dd = path.join(DATA, 'depth');
+    const dj = await until(() => { try { const f = fs.readdirSync(dd).find(x => x.endsWith('.json')); return f && JSON.parse(fs.readFileSync(path.join(dd, f), 'utf8')); } catch { return null; } }, 240000);
+    ok('pierwszy plan nowego zdjecia', dj && dj.levels.length >= 1 && dj.levels[0].area > .3 && dj.levels[0].area < .55, JSON.stringify(dj) + log().slice(-600)); await sleep(1500);
+    ok('zegar za pierwszym planem', await js('desk.html', "document.getElementById('stage').classList.contains('deep')")); await shot('desk.html'); fs.unlinkSync(wall);
     await js('panel.html', 'api.openSettings();1'); await until(() => win('settings.html'), 8000); await sleep(2500); ok('ustawienia', (await js('settings.html', "document.querySelectorAll('.row').length")) > 20); await shot('settings.html'); await shot('desk.html');
-    if (process.platform === 'win32') { await js('panel.html', 'api.setCfg({hideTaskbar:true});1'); ok('Windows: demon paska daje znak zycia', await until(() => fs.existsSync(path.join(DATA, 'taskbar.hb')), 25000), log()); ok('Windows: koffi', /koffi=ok/.test(log()), log()); await sleep(2000); }
+    if (process.platform === 'win32') { await js('panel.html', 'api.setCfg({hideTaskbar:true});1'); ok('Windows: pomocnik pilnuje paska', await until(() => { try { return /start --guard/.test(fs.readFileSync(path.join(DATA, 'boot.log'), 'utf8')); } catch { return false; } }, 25000), log()); ok('Windows: koffi', /koffi=ok/.test(log()), log()); await sleep(2000); }
     ok('bez bledow w oknach', !errs.length, errs.join('\n')); ok('bez bledow w programie', !/ (MAIN|REJ) /.test(log()), log());
   } catch (e) { ok('przebieg', false, e.stack); }
   fs.writeFileSync(path.join(OUT, 'wynik.json'), JSON.stringify(res, null, 1)); app.quit();

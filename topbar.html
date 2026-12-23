@@ -67,8 +67,8 @@ function paintSys(){
   put('bBat',S.hasBatt?svg(S.charging?'bolt':'batt')+S.batt+'%':svg('batt'));
   put('bWifi',svg(S.wifi==='On'&&S.wifiConn?'wifi':'wifioff'));$('bWifi').classList.toggle('off',S.wifi!=='On');
   put('bBt',svg('bt'));$('bBt').classList.toggle('off',S.bt!=='On');
-  put('bVol',svg(S.mute||S.vol===0?'volx':'vol')+S.vol);
-  if(!drag){setR($('rVol'),S.vol);setR($('rBr'),S.bright);$('rBr').parentNode.style.display=S.bright>=0?'':'none'}
+  put('bVol',svg(S.mute||S.vol<=0?'volx':'vol')+(S.vol<0?'–':S.vol));
+  if(!drag){setR($('rVol'),Math.max(0,S.vol));$('rVol').disabled=S.vol<0;setR($('rBr'),S.bright);$('rBr').parentNode.style.display=S.bright>=0?'':'none'}
   if(['bat','wifi','bt','vol'].includes(pop)&&!drag)drawPop()
 }
 function setR(r,v){if(v==null||v<0)return;r.value=v;r.style.setProperty('--p',((v-r.min)/(r.max-r.min)*100)+'%');(r.id==='rVol'?$('vVol'):$('vBr')).textContent=Math.round(v)}
@@ -107,6 +107,7 @@ function drawPop(){
   else if(pop==='bat'){const m=s.mins>0?Math.round(s.mins/60):0;h=`<div class="big">${svg(s.charging?'bolt':'batt')}<div><b>${s.hasBatt?s.batt+'%':T('Zasilanie sieciowe','Mains power')}</b><span>${!s.hasBatt?T('Ten komputer nie ma baterii','This computer has no battery'):s.charging?T('Podłączony do prądu','Plugged in'):m?T('Zostało ok. ','About ')+Math.floor(m/60)+' h '+m%60+' min'+T('',' left'):T('Na baterii','On battery')}</span></div></div>${s.bright>=0?slider('pBr','sun',s.bright):''}<div class="lnk"><span class="pill" data-c="lock">${svg('lock')}${T('Zablokuj','Lock')}</span><span class="pill" data-c="sleep">${svg('moon')}${T('Uśpij','Sleep')}</span>${lnk('ms-settings:powersleep',T('Ustawienia','Settings'))}</div>`}
   else if(pop==='wifi'){const on=s.wifi==='On';h=`<div class="big">${svg(on&&s.wifiConn?'wifi':'wifioff')}<div><b>Wi-Fi</b><span>${!s.wifiOk?T('Brak karty Wi-Fi','No Wi-Fi adapter'):!on?T('Wyłączone','Off'):s.wifiConn?T('Połączono','Connected'):T('Włączone, bez połączenia','On, not connected')}${s.eth?T(' · kabel podłączony',' · cable connected'):''}</span></div>${s.wifiOk?`<div class="tg${on?' on':''}" data-r="wifi ${on?'off':'on'}"></div>`:''}</div><div class="lnk">${lnk('ms-settings:network-wifi',T('Wybierz sieć','Choose a network'))}</div>`}
   else if(pop==='bt'){const on=s.bt==='On';h=`<div class="big">${svg('bt')}<div><b>Bluetooth</b><span>${!s.btOk?T('Brak Bluetooth','No Bluetooth'):on?T('Włączony','On'):T('Wyłączony','Off')}</span></div>${s.btOk?`<div class="tg${on?' on':''}" data-r="bluetooth ${on?'off':'on'}"></div>`:''}</div><div class="lnk">${lnk('ms-settings:bluetooth',T('Urządzenia','Devices'))}</div>`}
+  else if(pop==='vol'&&s.vol<0)h=`<h3>${T('Dźwięk','Sound')}</h3><div class="empty">${T('System nie widzi głośnika ani słuchawek','The system sees no speakers or headphones')}</div><div class="lnk">${lnk('ms-settings:sound',T('Ustawienia dźwięku','Sound settings'))}</div>`;
   else if(pop==='vol')h=`<h3>${T('Dźwięk','Sound')}</h3>${slider('pVol',s.mute||!s.vol?'volx':'vol',s.vol||0)}<div class="lnk"><span class="pill" data-mt>${s.mute?T('Włącz dźwięk','Unmute'):T('Wycisz','Mute')}</span>${lnk('ms-settings:sound',T('Wybierz głośnik','Choose a speaker'))}</div>`;
   else if(pop==='pw')h=offHtml();
   else if(pop==='cal'){const n=new Date(),d=new Date(n.getFullYear(),n.getMonth()+calM,1),off=monthOff(d),wd=dn().d2;h=`<div class="calh"><b>${d.toLocaleDateString(LANG==='en'?'en-GB':'pl-PL',{month:'long',year:'numeric'})}</b><div class="btn" data-cm="-1">${svg('prev').replace('M6 5v14M19 5l-9 7 9 7z','M15 5l-7 7 7 7')}</div><div class="btn" data-cm="1">${svg('next').replace('M18 5v14M5 5l9 7-9 7z','M9 5l7 7-7 7')}</div></div><div class="cal">${weekDays().map(i=>`<i>${wd[i]}</i>`).join('')}${Array.from({length:42},(_,i)=>{const x=new Date(d.getFullYear(),d.getMonth(),1-off+i);return `<b class="${x.getMonth()!==d.getMonth()?'o':x.toDateString()===n.toDateString()?'t':''}">${x.getDate()}</b>`}).join('')}</div>`}
@@ -134,6 +135,7 @@ $('iVol').onclick=()=>api.sysCmd('mute').then(pull);
 function applyAnim(c){if(!c||!c.anim)return;const a=c.anim.top;document.body.dataset.an=a.type==='drop'?'slide':a.type;document.body.style.setProperty('--dur',a.dur+'ms')}
 api.getCfg().then(applyAnim);api.onCfg(applyAnim);
 api.onPanel(s=>{if(glassFromMsg(s))return;if(s==='open'){open=true;tick();requestAnimationFrame(()=>requestAnimationFrame(()=>document.body.classList.add('open')));setTimeout(()=>{pull();layoutGlass()},60);fit()}
+  else if(s==='sys'){if(open&&!drag)pull()}
   else if(s==='close'){open=false;document.body.classList.remove('open');setPop('')}});
 api.onIsleCount(n=>{bell(n);if(open&&(pop==='notif'||drawerOn)){pullN();if(n)api.isleSeen()}});api.isleCount().then(bell);
 let wxCity=null,wxF=null;const wxPull=()=>api.weather().then(w=>{if(w)$('wxs').textContent=deg(w.temp)+'°'});setInterval(wxPull,20*60*1000);

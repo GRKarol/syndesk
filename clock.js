@@ -18,7 +18,8 @@
   // na Linuksie i macOS nie ma czcionek Windows: podstawiamy najblizsze z pakietu
   const FALL = { Bahnschrift: 'Syn Barlow', Segoe: 'Syn Manrope', Mono: 'Syn JetBrains', Serif: 'Syn Fraunces', Black: 'Syn Unbounded' };
   const st = o => (S[(o || {}).style] ? o.style : 'skew'), front = o => S[st(o)].front, HEX = /^#[0-9a-f]{6}$/i;
-  const DEPTH_OK = (o, auto) => !front(o) && ((o || {}).depth === undefined ? auto !== false : !!o.depth);
+  // ogolny wylacznik (cfg.depthAuto) wygrywa zawsze; pojedynczy zegar moze sie tylko wypisac
+  const DEPTH_OK = (o, auto) => !front(o) && auto !== false && (o || {}).depth !== false;
 
   /* ---- rysunki ---- */
   const SEG = ['abcdef', 'bc', 'abged', 'abgcd', 'fgbc', 'afgcd', 'afgedc', 'abc', 'abcdefg', 'abcdfg'];

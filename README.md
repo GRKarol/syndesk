@@ -22,7 +22,7 @@ Funkcje, których system nie ma, są w ustawieniach wygaszone z podanym powodem.
 
 ## Instalacja
 
-**Windows:** `SynDesk-Setup-1.6.0.exe`. Instalator nie jest podpisany, więc SmartScreen pokaże ostrzeżenie.
+**Windows:** `SynDesk-Setup-1.6.1.exe`. Instalator nie jest podpisany, więc SmartScreen pokaże ostrzeżenie.
 **Linux:** `chmod +x SynDesk-*.AppImage` i uruchom. Bez FUSE: `APPIMAGE_EXTRACT_AND_RUN=1 ./SynDesk-….AppImage`.
 **macOS 13+:** `.dmg` z GitHub Actions. Paczka nie ma podpisu Apple: pierwszy raz otwórz ją przez Ustawienia > Prywatność i ochrona. Zip zbudowany na Linuksie (`npx electron-builder --mac zip`) powstaje, ale jest całkiem niepodpisany, więc na Macu trzeba go najpierw podpisać lokalnie (patrz INSTRUKCJA.md).
 

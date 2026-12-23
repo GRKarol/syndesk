@@ -100,7 +100,7 @@ body.edit .w .wc{pointer-events:none}
 body.edit .music.noplay .cover,body.edit .music.noplay .mi>*:not(.idle){display:block}body.edit .music.noplay .mi>.ctl,body.edit .music.noplay .mi>.times{display:flex}body.edit .music.noplay .idle{display:none}
 /* pod okienkiem opcji i menu lezy widget: pelne tlo, zeby jego napisy nie przebijaly przez szklo */
 #pop,#ctx{background:#14161f}body.dk #pop,body.dk #ctx{background:#eceef2}
-.ed{position:absolute;right:-6px;top:-46px;display:none;gap:5px;z-index:9}
+.ed{position:absolute;right:var(--er,-6px);top:-46px;display:none;gap:5px;z-index:9}
 body.edit .ed{display:flex;opacity:0;visibility:hidden;transition:opacity .15s,visibility 0s linear .6s}body.edit .w:hover .ed,body.edit .w.sel .ed,body.edit .ed:hover{opacity:1;visibility:visible;transition-delay:0s}.ed::after{content:'';position:absolute;left:-10px;right:-10px;top:100%;height:22px}.w.edb .ed::after{top:auto;bottom:100%}body.edit .w:hover,body.edit .w.sel{z-index:20}.w.edb .ed{top:auto;bottom:-46px}.ed{transform:scale(var(--is,1));transform-origin:100% 100%}.w.edb .ed{transform-origin:100% 0}
 .ed .btn{width:30px;height:30px;cursor:pointer;background:rgba(18,18,26,.82)}.ed .btn .i{width:14px;height:14px}
 #edbar{position:fixed;top:calc(18px*var(--pz,1));left:50%;transform:translateX(-50%) scale(var(--pz,1));transform-origin:50% 0;width:max-content;padding:10px 14px;border-radius:26px;display:none;gap:7px;align-items:center;flex-wrap:wrap;justify-content:center;max-width:calc(96vw/var(--pz,1));z-index:50}#edbar .pill{white-space:nowrap;padding:7px 11px}
@@ -286,7 +286,7 @@ document.documentElement.style.setProperty('--pz',PZ);const AT=()=>SynFit.okAt(c
 const natural=(el,w)=>{const c=el.firstChild;if(c.offsetWidth){const q=c.querySelector('.wx.r'),k=q&&q.offsetWidth&&q.firstElementChild?q.getBoundingClientRect().width/q.offsetWidth:0;el._ov=k?Math.max(0,(q.getBoundingClientRect().left-q.firstElementChild.getBoundingClientRect().left)/k):0;el._n={w:c.offsetWidth+el._ov,h:c.offsetHeight}}return el._n||{w:(SIZE[w.type]||[300])[0],h:(SIZE[w.type]||[0,150])[1]}};
 const shown=()=>[...stage.querySelectorAll('.w')].filter(e=>!e.classList.contains('hide')&&e.firstChild.offsetWidth&&wget(e.dataset.id));
 const ovX=(el,w)=>(el._ov||0)*(SynFit.VH[w.type]?AT().h/SH:1)*(w.s||1)/AT().w*100,home=(el,w)=>{const n=natural(el,w);return{w:el._ov?{...w,x:Math.max(0,w.x-ovX(el,w))}:w,n}};
-function put(el,r){const k=[r.x,r.y,r.S,el._ov||0].map(v=>v.toFixed(3)).join();el._r=r;if(el._pk===k)return false;el._pk=k;el.style.left=r.x+(el._ov||0)*r.S+'px';el.style.top=r.y+'px';el.style.transform=`scale(${+r.S.toFixed(4)})`;el.style.setProperty('--is',(PZ/r.S).toFixed(3));el.classList.toggle('edb',r.y<SH*.14);return true}
+function put(el,r){const k=[r.x,r.y,r.S,el._ov||0].map(v=>v.toFixed(3)).join();el._r=r;if(el._pk===k)return false;el._pk=k;el.style.left=r.x+(el._ov||0)*r.S+'px';el.style.top=r.y+'px';el.style.transform=`scale(${+r.S.toFixed(4)})`;el.style.setProperty('--is',(PZ/r.S).toFixed(3));{const X=Math.max(4+136*PZ,Math.min(SW-4,r.x+r.w+6*r.S));el.style.setProperty('--er',((r.x+r.w-X)/r.S).toFixed(1)+'px')}el.classList.toggle('edb',r.y<SH*.14);return true}
 let fitT=0;const ro=new ResizeObserver(()=>{cancelAnimationFrame(fitT);fitT=requestAnimationFrame(()=>{if(cfg&&!dg)fit()})});
 function fit(){if(!cfg)return;const els=shown(),R=SynFit.solve(els.map(el=>home(el,wget(el.dataset.id))),AT(),SW,SH);let ch=false;els.forEach((el,i)=>{ch=put(el,R[i])||ch});
   if(ch){drawFg();setTimeout(applyPos,20);setTimeout(layoutGlassForce,30)}}
@@ -294,6 +294,21 @@ function fit(){if(!cfg)return;const els=shown(),R=SynFit.solve(els.map(el=>home(
 const setSpot=(w,el,X,Y)=>{Object.assign(w,SynFit.store(w,natural(el,w),AT(),SW,SH,X,Y));w.x=+(w.x+ovX(el,w)).toFixed(3)};
 // po przesunieciu albo powiekszeniu: jesli widget na cos nachodzi, idzie w najblizsze wolne miejsce; false = nie ma takiego
 function settleW(w,el,X,Y,max){const n=natural(el,w),S=SynFit.viewS(w.type,w.s||1,AT(),SW,SH),o=shown().filter(e=>e!==el).map(e=>e._r),p=SynFit.spot({x:X,y:Y,w:n.w*S,h:n.h*S},o,SW,SH,max);if(!p)return false;setSpot(w,el,p.x,p.y);return true}
+// pozostale widgety tam, gdzie zapisal je uzytkownik: zegar dobiera miejsce do nich, wiec dopasowanie ukladu nic potem nie rusza
+const others=(el,skip)=>shown().filter(e=>e!==el&&!(skip&&e.dataset.t===skip)).map(e=>{const h=home(e,wget(e.dataset.id));return SynFit.view(h.w,h.n,AT(),SW,SH)});
+// Po zmianie stylu zegar trzyma sie tej samej krawedzi co przed zmiana. Gdy nowy styl sie nie miesci, maleje, a reszta pulpitu stoi.
+// ank pamieta miejsce i rozmiar sprzed klikania po galerii, zeby kolejne style nie przesuwaly go krok po kroku
+const ank={};
+function restyled(w,was){
+  const m=ank[w.id],keep=m&&m.x===w.x&&m.y===w.y&&m.s===w.s,r=keep?m.r:was,s0=keep?m.s0:(w.s||1),el=document.querySelector(`.w[data-id="${CSS.escape(w.id)}"]`);if(!r||!el)return;
+  const side=(a,b,t)=>Math.abs(a-b)<t?.5:a<b?0:1,fx=side(r.x,SW-r.x-r.w,SW*.12),fy=side(r.y,SH-r.y-r.h,SH*.12),O=others(el);let ok=null;
+  const at=q=>{w.s=+(s0*q).toFixed(3);const n=natural(el,w),S=SynFit.viewS('clock',w.s,AT(),SW,SH),W=n.w*S,H=n.h*S;return{x:Math.max(0,Math.min(SW-W,r.x+(r.w-W)*fx)),y:Math.max(0,Math.min(SH-H,r.y+(r.h-H)*fy)),w:W,h:H}},fits=c=>c.w<=SW&&c.h<=SH&&!O.some(o=>SynFit.hit(c,o));
+  for(let q=1;q>.34&&!ok;q-=.05){const c=at(q);if(fits(c))ok=c}
+  for(let q=.8;q>.2&&!ok;q-=.1){const c=at(q);ok=SynFit.spot(c,O,SW,SH)}
+  if(!ok){w.s=s0;return}setSpot(w,el,ok.x,ok.y);ank[w.id]={x:w.x,y:w.y,s:w.s,s0,r}}
+const styleOf=w=>SynClock.st(w.o),rectOf=id=>{const e=document.querySelector(`.w[data-id="${CSS.escape(id)}"]`);return e&&e._r?{...e._r}:null};
+// zmiana samego stylu jednego zegara (z ustawien): reszta ukladu musi byc identyczna, wtedy pulpit poprawia jego miejsce
+function onlyStyle(a,b){if(!a||!b||a.length!==b.length)return null;let f=null;for(let i=0;i<a.length;i++){if(JSON.stringify(a[i])===JSON.stringify(b[i]))continue;const p=a[i],q=b[i];if(f||p.id!==q.id||q.type!=='clock'||p.type!=='clock'||p.x!==q.x||p.y!==q.y||(p.s||1)!==(q.s||1)||styleOf(p)===styleOf(q))return null;f=q}return f}
 function render(){
   const st=$('stage');ro.disconnect();st.innerHTML='<div id="fg"></div>';waveKey='';
   for(const w of L()){
@@ -336,12 +351,21 @@ async function drawFg(){const wp=cfg.wallpaper||'',q=++fgSeq,ws=L().filter(deepO
   const was=st.classList.contains('deep');st.classList.add('deep');fgOn=best.i;if(!was)requestAnimationFrame(()=>requestAnimationFrame(()=>{if(q===fgSeq)f.style.opacity=1}));else f.style.opacity=1}
 // Ustawienie na zyczenie: najblizsze miejsce, w ktorym pierwszy plan zaslania dolny kawalek godziny, a calosc dalej da sie odczytac i nic sie nie naklada
 const spotMsg=r=>r==='wait'?T('Jeszcze liczę tę tapetę, spróbuj za chwilę','Still working on this wallpaper, try again shortly'):T('Na tej tapecie nie ma dobrego miejsca','No good spot on this wallpaper');
-async function placeClock(id){const w=id?wget(id):L().find(deepOk);if(!w||!deepOk(w))return 'none';const m=await api.wallMask();if(m.wait)return 'wait';if(!m.levels.length)return 'none';for(const l of m.levels)await lowMask(l);
+async function placeClock(id){const pos0=cfg.position;const w=id?wget(id):L().find(deepOk);if(!w||!deepOk(w))return 'none';const m=await api.wallMask();if(m.wait)return 'wait';if(!m.levels.length)return 'none';for(const l of m.levels)await lowMask(l);
   const st=$('stage'),el=st.querySelector(`.w[data-id="${CSS.escape(w.id)}"]`),box=el.firstChild.getBoundingClientRect(),g=glyphs(el.querySelector('.ck')||el),o=w.o||{},x0=Math.min(...g.map(q=>q.x)),y0=Math.min(...g.map(q=>q.y)),x1=Math.max(...g.map(q=>q.x+q.w)),y1=Math.max(...g.map(q=>q.y+q.h));
-  const R=[...st.querySelectorAll('.w:not(.hide)')].filter(e=>e!==el&&e.dataset.t!=='wave').map(e=>e.firstChild.getBoundingClientRect()).filter(r=>r.width),mx=SW*.03,my=SH*.04;let best=null;
-  for(let X=mx;X<=SW-mx-(x1-x0);X+=SW/64)for(let Y=my;Y<=SH-my-(y1-y0);Y+=SH/54){const dx=X-x0,dy=Y-y0;if(R.some(r=>X<r.right+12&&X+x1-x0>r.left-12&&Y<r.bottom+12&&Y+y1-y0>r.top-12))continue;const G=g.map(q=>({...q,x:q.x+dx,y:q.y+dy}));
-    for(const l of m.levels){const t=judge(l,G,{spot:1},false);if(t<.05)continue;const s=Math.min(t,.15)/.15-.5*Math.hypot(dx/SW,dy/SH);if(!best||s>best.s)best={s,dx,dy}}}
-  if(!best)return 'none';setSpot(w,el,box.x+best.dx,box.y+best.dy);if(cfg.position&&cfg.position!=='center'){cfg.position='center';api.setCfg({position:'center'})}fgOn=-1;save();render();return 'ok'}
+  // liczy sie cale pudelko widgetu, nie same cyfry: inaczej dopasowanie ukladu odsuwaloby zegar z wybranego miejsca
+  const mx=SW*.03,my=SH*.04,bx=el._r?{...el._r}:{x:box.x,y:box.y,w:box.width,h:box.height};
+  const find=R=>{let best=null;for(let X=mx;X<=SW-mx-(x1-x0);X+=SW/64)for(let Y=my;Y<=SH-my-(y1-y0);Y+=SH/54){const dx=X-x0,dy=Y-y0,b={...bx,x:bx.x+dx,y:bx.y+dy};if(b.x<0||b.y<0||b.x+b.w>SW||b.y+b.h>SH||R.some(r=>SynFit.hit(b,r,-6)))continue;const G=g.map(q=>({...q,x:q.x+dx,y:q.y+dy}));
+    for(const l of m.levels){const t=judge(l,G,{spot:1},false);if(t<.05)continue;const s=Math.min(t,.15)/.15-.5*Math.hypot(dx/SW,dy/SH);if(!best||s>best.s)best={s,x:b.x,y:b.y}}}return best};
+  const back=JSON.stringify(cfg.layout);let best=find(others(el));
+  // fala muzyki to ozdoba: gdy to ona blokuje miejsce, odsuwa sie w najblizsze wolne
+  if(!best){const wv=shown().find(e=>e.dataset.t==='wave');best=wv&&find(others(el,'wave'));if(best){const h=home(wv,wget(wv.dataset.id)),v=SynFit.view(h.w,h.n,AT(),SW,SH),p=SynFit.spot(v,[...others(wv,'clock'),{...bx,x:best.x,y:best.y}],SW,SH);if(p)setSpot(wget(wv.dataset.id),wv,p.x,p.y);else best=null}}
+  if(!best)return 'none';if(el._r)w.s=+SynFit.refS('clock',el._r.S,AT(),SW,SH).toFixed(4);setSpot(w,el,best.x,best.y);fgOn=-1;render();
+  // "Gotowe" dopiero wtedy, gdy zegar naprawde schowal sie za ksztaltem; inaczej wraca na swoje miejsce
+  cfg.position='center';applyPos();let deep=false;for(let k=0;k<12&&!deep;k++){await drawFg();deep=st.classList.contains('deep')&&!!st.querySelector(`.w[data-id="${CSS.escape(w.id)}"].deepck`);if(!deep)await new Promise(r=>setTimeout(r,80))}
+  if(!deep){cfg.layout=JSON.parse(back);cfg.position=pos0;applyPos();render();return 'none'}
+  // uklad i polozenie sceny jednym zapisem: osobny zapis polozenia odsylal pulpitowi stary uklad
+  clearTimeout(saveT);api.setCfg({layout:cfg.layout,layoutAt:AT(),position:'center'});return 'ok'}
 api.onSpot(async()=>api.spotDone(await placeClock()));
 api.onItems(()=>{if(cfg)loadItems()});api.onWallMask(()=>{fgKey=null;if(cfg)drawFg()});
 function applyText(){const m=(cfg.ui&&cfg.ui.text)||'auto';document.body.classList.toggle('dk',m==='dark'||(m==='auto'&&bgLum>.55))}
@@ -481,10 +505,10 @@ function openPop(el,w){const o=w.o||{};let h='';
   if(w.type!=='wave'&&!(w.type==='clock'&&(o.style||'skew')!=='pill'))h+=seg('Tło','bg',[['glass','Szkło'],['clear','Bez tła'],['dark','Ciemne']],w);
   h+=seg('Kolor akcentu','ac',[['theme','Motyw'],['white','Biały'],['mint','Mięta'],['amber','Bursztyn'],['rose','Róż'],['sky','Niebo'],['violet','Fiolet']],w);
   const pop=$('pop'),ck=w.type==='clock',old=$('ckg'),scr=ck&&old&&pop.dataset.w===w.id?[old.scrollTop,pop.scrollTop]:null;pop.innerHTML=h;pop.dataset.w=w.id;pop.classList.toggle('ckp',ck);pop.classList.add('on');
-  if(ck){const re=nw=>{const cur=wget(w.id);if(!cur)return;Object.assign(cur,nw);save();render();refreshWx();buildBar();const ne=document.querySelector(`.w[data-id="${w.id}"]`);if(ne){ne.classList.add('sel');openPop(ne,cur)}},H={w,at:AT(),T,X:clockX(),wall:wallU,depth:cfg.depthAuto!==false,change:re};SynClockUI.gallery($('ckg'),H);SynClockUI.controls($('cks'),{...H});if(scr){$('ckg').scrollTop=scr[0];pop.scrollTop=scr[1]}else{const on=$('ckg').querySelector('.gk.on');if(on)$('ckg').scrollTop=on.offsetTop-$('ckg').offsetTop-30}}
+  if(ck){const re=nw=>{const cur=wget(w.id);if(!cur)return;const st=styleOf(cur),r=rectOf(w.id);Object.assign(cur,nw);render();if(styleOf(cur)!==st){restyled(cur,r);fit()}save();refreshWx();buildBar();const ne=document.querySelector(`.w[data-id="${w.id}"]`);if(ne){ne.classList.add('sel');openPop(ne,cur)}},H={w,at:AT(),T,X:clockX(),wall:wallU,depth:cfg.depthAuto!==false,change:re};SynClockUI.gallery($('ckg'),H);SynClockUI.controls($('cks'),{...H});if(scr){$('ckg').scrollTop=scr[0];pop.scrollTop=scr[1]}else{const on=$('ckg').querySelector('.gk.on');if(on)$('ckg').scrollTop=on.offsetTop-$('ckg').offsetTop-30}}
   const r=el.getBoundingClientRect(),pr={x:r.left,y:r.bottom+16,w:pop.offsetWidth*PZ,h:pop.offsetHeight*PZ},q=el._r,free=q&&SynFit.spot(pr,[q,{x:0,y:0,w:SW,h:$('edbar').getBoundingClientRect().bottom}],SW-8,SH-8,1e9,14);if(free){pop.style.left=free.x+'px';pop.style.top=free.y+'px'}else pop.style.left=Math.max(10,Math.min(SW-pop.offsetWidth*PZ-10,r.left))+'px',pop.style.top=Math.max(8,Math.min(SH-pop.offsetHeight*PZ-10,r.bottom+16))+'px';
   const sp=pop.querySelector('[data-a=spot]');if(sp)sp.onclick=async()=>{const r=await placeClock(w.id);if(r!=='ok'){sp.textContent=spotMsg(r);return}const ne=document.querySelector(`.w[data-id="${w.id}"]`),cur=wget(w.id);if(ne&&cur){ne.classList.add('sel');openPop(ne,cur)}};
-  pop.querySelectorAll('button[data-k]').forEach(b=>b.onclick=()=>{let v=b.dataset.v;if(v==='true')v=true;else if(v==='false')v=false;const cur=wget(w.id);if(!cur)return;cur.o={...(cur.o||{}),[b.dataset.k]:v};save();render();buildBar();loadMk();const ne=document.querySelector(`.w[data-id="${w.id}"]`);if(ne){ne.classList.add('sel');openPop(ne,cur)}});
+  [...pop.querySelectorAll('button[data-k]')].filter(b=>!b.closest('#cks')).forEach(b=>b.onclick=()=>{let v=b.dataset.v;if(v==='true')v=true;else if(v==='false')v=false;const cur=wget(w.id);if(!cur)return;cur.o={...(cur.o||{}),[b.dataset.k]:v};save();render();buildBar();loadMk();const ne=document.querySelector(`.w[data-id="${w.id}"]`);if(ne){ne.classList.add('sel');openPop(ne,cur)}});
   setTimeout(layoutGlassForce,30)}
 function closePop(){$('pop').classList.remove('on')}
 
@@ -498,7 +522,7 @@ api.onMedia(m=>{media=m||{ok:false};mediaAt=Date.now();renderMedia()});api.media
 const T0D=Math.round(performance.now());let T1D=0;
 (async()=>{
   cfg=await api.getCfg();T1D=Math.round(performance.now());
-  api.onCfg(c=>{const kl=q=>JSON.stringify([q.layout,q.layoutAt]),same=kl(c)===kl(cfg);cfg=c;if(c.city!==wxCity){wxCity=c.city;setTimeout(refreshWx,300)}applyBase();if(same){drawSc();buildItems(true);tickAll();drawWx();drawCal();drawWorld();drawNote()}else{render();refreshWx();loadMk();if(edit)buildBar()}});
+  api.onCfg(c=>{const kl=q=>JSON.stringify([q.layout,q.layoutAt]),same=kl(c)===kl(cfg),sc=JSON.stringify(c.layoutAt)===JSON.stringify(cfg.layoutAt)?onlyStyle(cfg.layout,c.layout):null,sr=sc&&rectOf(sc.id);cfg=c;if(c.city!==wxCity){wxCity=c.city;setTimeout(refreshWx,300)}applyBase();if(same){drawSc();buildItems(true);tickAll();drawWx();drawCal();drawWorld();drawNote()}else{render();if(sc){restyled(sc,sr);fit();save()}refreshWx();loadMk();if(edit)buildBar()}});
   // gotowosc dla zaslony: tapeta zdekodowana, dock policzony (najwyzej 2,5 s) i dwie klatki narysowane
   const paint=()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))),cap=(p,ms)=>Promise.race([Promise.resolve(p).catch(()=>{}),new Promise(r=>setTimeout(r,ms))]);
   const settle=async tok=>{const R={skrypt:T0D,ustawienia:T1D},now=()=>Math.round(performance.now());const im=new Image();im.src=await api.wallUrl()||'';await Promise.all([im.src?cap(im.decode(),4000).then(()=>{R.tapeta=now()}):0,cap(loadItems(),2500).then(()=>{R.dock=now()})]);layoutGlass();await cap(paint(),1000);R.klatka=now();api.deskReady(tok,R)};

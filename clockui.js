@@ -11,18 +11,15 @@ window.SynClockUI = (() => {
 .gkc input[type=color]{width:34px;height:24px;border:0;padding:0;background:none;cursor:pointer}.gkc input[type=range]{width:200px;accent-color:var(--acc,#fff)}.gkc output{font-size:12px;opacity:.7;font-variant-numeric:tabular-nums}`;
   document.head.appendChild(css);
   const COL = ['#ffd27a', '#ff9d6e', '#ff7d92', '#c9a2ff', '#8fb8ff', '#7fe0d2', '#a8e08a', '#1b1c22'];
-  // zmiana stylu: kolor, sekundy i data zostaja, czcionka i uklad wracaja do domyslnych nowego stylu; zegar trzyma sie tej krawedzi, przy ktorej stal
-  function restyle(w, id, at) {
-    const a = C.S[C.st(w.o)], b = C.S[id], o = { ...(w.o || {}), style: id }; for (const k of ['font', 'w', 'lay']) delete o[k];
-    const k = (w.s || 1) * at.h / 1080 / at.w * 100, m = w.x + a.w * k / 2, f = m < 40 ? 0 : m > 60 ? 1 : .5; return { ...w, o, x: +Math.max(0, Math.min(98, w.x + (a.w - b.w) * k * f)).toFixed(3) };
-  }
+  // zmiana stylu: kolor, sekundy i data zostaja, czcionka i uklad wracaja do domyslnych nowego stylu; miejsce dobiera pulpit (restyled w desk.html)
+  function restyle(w, id) { const o = { ...(w.o || {}), style: id }; for (const k of ['font', 'w', 'lay']) delete o[k]; return { ...w, o }; }
   const later = (() => { let t; return f => { clearTimeout(t); t = setTimeout(f, 130); }; })();
   // X: jak w SynClock.tick; H: {w, wall, at, big, change(w), T, depth}
   function gallery(box, H) {
     const cur = C.st(H.w.o), T = H.T, now = new Date(); now.setHours(10, 9, 36); const o0 = H.w.o || {};
     box.innerHTML = C.CATS.map(([k, pl, en]) => `<h4>${T(pl, en)}</h4><div class="gkg">${C.LIST.filter(s => s.cat === k).map(s => `<button class="gk${s.id === cur ? ' on' : ''}" data-s="${s.id}"><i><span></span></i>${T(s.pl, s.en)}</button>`).join('')}</div>`).join('');
     box.classList.add('gkb'); const B = [...box.querySelectorAll('.gk')];
-    B.forEach(b => { const id = b.dataset.s, me = id === cur, w = { o: me ? { ...o0, al: 'left', op: 100 } : { style: id } }, sp = b.querySelector('span'); if (H.wall) b.firstChild.style.backgroundImage = `url("${H.wall}")`; sp.innerHTML = C.html(w); C.tick(sp, w, { ...H.X, now, wx: H.X.wx || { temp: 12, hi: 15, lo: 7, code: 1 } }); b.onclick = () => H.change(restyle(H.w, id, H.at)); });
+    B.forEach(b => { const id = b.dataset.s, me = id === cur, w = { o: me ? { ...o0, al: 'left', op: 100 } : { style: id } }, sp = b.querySelector('span'); if (H.wall) b.firstChild.style.backgroundImage = `url("${H.wall}")`; sp.innerHTML = C.html(w); C.tick(sp, w, { ...H.X, now, wx: H.X.wx || { temp: 12, hi: 15, lo: 7, code: 1 } }); b.onclick = () => H.change(restyle(H.w, id)); });
     const fit = () => B.forEach(b => { const i = b.firstChild, sp = i.firstChild, W = i.clientWidth, h = i.clientHeight, w0 = sp.offsetWidth, h0 = sp.offsetHeight; if (!W || !w0) return; const k = Math.min(W * .84 / w0, h * .78 / h0); sp.style.transform = `translate(${((W - w0 * k) / 2).toFixed(1)}px,${((h - h0 * k) / 2).toFixed(1)}px) scale(${k.toFixed(4)})`; });
     fit(); document.fonts.ready.then(fit); if (window.ResizeObserver && !box._ro) { box._ro = new ResizeObserver(() => box._fit && box._fit()); box._ro.observe(box); } box._fit = fit;
   }
@@ -39,7 +36,7 @@ window.SynClockUI = (() => {
       + (M.lay ? row(T('Układ', 'Layout'), b('lay', 'row', T('Obok siebie', 'Side by side'), lay === 'row') + b('lay', 'stack', T('Jedna nad drugą', 'Stacked'), lay === 'stack')) : '')
       + row(T('Wyrównanie', 'Alignment'), [['left', 'Do lewej', 'Left'], ['center', 'Do środka', 'Centre'], ['right', 'Do prawej', 'Right']].map(([v, p, e]) => b('al', v, T(p, e), (o.al || 'left') === v)).join(''))
       + (/^(tiles|line|tower|over|stack|text)$/.test(M.id) ? '' : row(T('Sekundy', 'Seconds'), yes('sec', false))) + (M.nodate ? '' : row(T('Data', 'Date'), yes('date', true)))
-      + (/^(skew|orbit)$/.test(M.id) ? row(T('Dzień tygodnia', 'Weekday'), yes('day', true)) : '') + (M.wx ? row(T('Pogoda', 'Weather'), yes('wx', true)) : '') + (M.front ? '' : row(T('Za pierwszym planem', 'Behind foreground'), yes('depth', H.depth)));
+      + (/^(skew|orbit)$/.test(M.id) ? row(T('Dzień tygodnia', 'Weekday'), yes('day', true)) : '') + (M.wx ? row(T('Pogoda', 'Weather'), yes('wx', true)) : '') + (M.front ? '' : row(T('Za pierwszym planem', 'Behind foreground'), H.depth ? yes('depth', true) : `<span style="font-size:12px;opacity:.7">${T('Wyłączone dla wszystkich zegarów w ustawieniach', 'Turned off for all clocks in settings')}</span>`));
     box.classList.add('gkc'); const put = (k, v) => { const n = { ...(H.w.o || {}) }; if (v === null) delete n[k]; else n[k] = v; H.w = { ...H.w, o: n }; H.change(H.w); };
     box.querySelectorAll('[data-k]').forEach(e => e.onclick = () => put(e.dataset.k, JSON.parse(e.dataset.v)));
     box.querySelectorAll('[data-c]').forEach(e => e.onchange = () => put(e.dataset.c, e.value));

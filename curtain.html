@@ -1,4 +1,4 @@
-<!doctype html><html><head><meta charset="utf-8"><style>
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="assets/fonts/fonts.css"><style>
 *{margin:0;padding:0;box-sizing:border-box}html,body{width:100%;height:100%;overflow:hidden;background:#08080c;cursor:default;user-select:none}
 #a{position:fixed;inset:0;opacity:1;transition:opacity .36s ease}body.fade #a{opacity:0}
 #w{position:absolute;inset:0;background:radial-gradient(circle at 30% 20%,#23243a,#08080c 70%);background-size:cover;background-position:center}
@@ -6,7 +6,7 @@
 #d{position:absolute;left:50%;bottom:9vh;transform:translateX(-50%);display:flex;gap:9px;opacity:0;animation:in .4s .9s forwards}
 #d i{width:7px;height:7px;border-radius:50%;background:#fff;animation:p 1.1s infinite ease-in-out}#d i:nth-child(2){animation-delay:.15s}#d i:nth-child(3){animation-delay:.3s}
 @keyframes p{0%,70%,100%{opacity:.25;transform:none}35%{opacity:1;transform:translateY(-4px)}}@keyframes in{to{opacity:.85}}
-#h{position:absolute;left:0;right:0;bottom:4.500vh;text-align:center;color:#fff;font:12px "Segoe UI Variable Text","Segoe UI",sans-serif;opacity:0;animation:hin .4s 3s forwards}@keyframes hin{to{opacity:.55}}
+#h{position:absolute;left:0;right:0;bottom:4.500vh;text-align:center;color:#fff;font:12px var(--uf,"Segoe UI Variable Text"),"Segoe UI Variable Text","Segoe UI",sans-serif;opacity:0;animation:hin .4s 3s forwards}@keyframes hin{to{opacity:.55}}
 </style></head><body><div id="a"><div id="w"></div><div id="s"></div><div id="d"><i></i><i></i><i></i></div><div id="h"></div></div>
 <script>
 const Q=new URLSearchParams(location.search),u=Q.get('u');if(u)document.getElementById('w').style.backgroundImage=`url("${u}")`;

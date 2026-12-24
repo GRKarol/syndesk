@@ -5,7 +5,7 @@
 <title>SynDesk</title><link rel="stylesheet" href="assets/fonts/fonts.css"><link rel="stylesheet" href="clock.css">
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  body { background: var(--p-bg, #0b0b0e); color: #e8e8ec; font: 14px "Segoe UI Variable Text", "Segoe UI", sans-serif; padding: 28px 32px 48px; }
+  body { background: var(--p-bg, #0b0b0e); color: #e8e8ec; font: 14px var(--uf,"Segoe UI Variable Text"),"Segoe UI Variable Text", "Segoe UI", sans-serif; padding: 28px 32px 48px; }
   h1 { font: 800 22px "Segoe UI Black", sans-serif; letter-spacing: .02em; }
   .top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 26px; }
   h2 { font-size: 11px; letter-spacing: .22em; text-transform: uppercase; opacity: .5; margin: 28px 0 12px; font-weight: 600; }
@@ -25,26 +25,26 @@
   .w.on { border-color: #fff; }
   .w button { position: absolute; top: 6px; right: 6px; width: 22px; height: 22px; border-radius: 50%; border: 0; background: rgba(0,0,0,.65); color: #fff; cursor: pointer; display: none; }
   .w:hover button { display: block; }
-  button.b { background: var(--acc, #f2f2f2); color: var(--onacc, #111); border: 0; border-radius: 9px; padding: 9px 16px; font: 600 13px "Segoe UI", sans-serif; cursor: pointer; }
-  button.g { background: var(--p-raised, #1c1c23); color: #ddd; border: 1px solid var(--p-line, #2a2a33); border-radius: 9px; padding: 9px 16px; font: 13px "Segoe UI", sans-serif; cursor: pointer; }
+  button.b { background: var(--acc, #f2f2f2); color: var(--onacc, #111); border: 0; border-radius: 9px; padding: 9px 16px; font: 600 13px var(--uf,"Segoe UI"),"Segoe UI", sans-serif; cursor: pointer; }
+  button.g { background: var(--p-raised, #1c1c23); color: #ddd; border: 1px solid var(--p-line, #2a2a33); border-radius: 9px; padding: 9px 16px; font: 13px var(--uf,"Segoe UI"),"Segoe UI", sans-serif; cursor: pointer; }
   input[type=range] { width: 220px; accent-color: var(--acc, #f2f2f2); }
-  .chips{display:flex;flex-wrap:wrap;gap:6px;max-width:520px;justify-content:flex-end}.chips button{background:transparent;color:#aaa;border:1px solid #2a2a33;border-radius:99px;padding:6px 12px;cursor:pointer;font:12px 'Segoe UI', sans-serif}.chips button.on{background:var(--acc,#f2f2f2);color:var(--onacc,#111);border-color:transparent}
-  input[type=text], select { background: #15151b; color: #eee; border: 1px solid #2a2a33; border-radius: 8px; padding: 8px 10px; font: 13px "Segoe UI", sans-serif; width: 220px; }
+  .chips{display:flex;flex-wrap:wrap;gap:6px;max-width:520px;justify-content:flex-end}.chips button{background:transparent;color:#aaa;border:1px solid #2a2a33;border-radius:99px;padding:6px 12px;cursor:pointer;font:12px var(--uf,'Segoe UI'),'Segoe UI', sans-serif}.chips button.on{background:var(--acc,#f2f2f2);color:var(--onacc,#111);border-color:transparent}
+  input[type=text], select { background: #15151b; color: #eee; border: 1px solid #2a2a33; border-radius: 8px; padding: 8px 10px; font: 13px var(--uf,"Segoe UI"),"Segoe UI", sans-serif; width: 220px; }
   .seg { display: flex; border: 1px solid #2a2a33; border-radius: 9px; overflow: hidden; }
-  .seg button { background: transparent; color: #aaa; border: 0; padding: 8px 16px; cursor: pointer; font: 13px "Segoe UI", sans-serif; }
+  .seg button { background: transparent; color: #aaa; border: 0; padding: 8px 16px; cursor: pointer; font: 13px var(--uf,"Segoe UI"),"Segoe UI", sans-serif; }
   #perf, #shellKind { flex: none; }
   .seg button.on { background: var(--acc, #f2f2f2); color: var(--onacc, #111); }
   .card span { display: block; margin: 0 4px; }
   .card .del { position: absolute; top: 12px; right: 12px; width: 24px; height: 24px; border-radius: 50%; border: 0; background: rgba(0,0,0,.7); color: #fff; cursor: pointer; display: none; } .card:hover .del, .card .del:focus-visible { display: block; }
   ::-webkit-scrollbar { width: 10px; } ::-webkit-scrollbar-thumb { background: rgba(255,255,255,.18); border-radius: 9px; border: 2px solid transparent; background-clip: padding-box; } ::-webkit-scrollbar-track { background: transparent; }
   #nav { position: sticky; top: 0; z-index: 20; display: flex; flex-wrap: wrap; gap: 6px; margin: 0 -32px 10px; padding: 12px 32px; background: color-mix(in srgb, var(--p-bg, #0b0b0e) 94%, transparent); border-bottom: 1px solid var(--p-line, #1b1b21); }
-  #nav button { background: none; border: 0; color: #cfcfd6; padding: 6px 11px; border-radius: 99px; cursor: pointer; font: 12.5px "Segoe UI", sans-serif; } #nav button:hover { background: var(--p-raised, #1c1c23); color: #fff; }
+  #nav button { background: none; border: 0; color: #cfcfd6; padding: 6px 11px; border-radius: 99px; cursor: pointer; font: 12.5px var(--uf,"Segoe UI"),"Segoe UI", sans-serif; } #nav button:hover { background: var(--p-raised, #1c1c23); color: #fff; }
   .row.na > :not(:first-child) { opacity: .3; pointer-events: none; } .row.na > :first-child { opacity: .6; }
   h2 { scroll-margin-top: 90px; } button:focus-visible, input:focus-visible { outline: 2px solid var(--acc, #fff); outline-offset: 2px; }
   .kr { display: flex; align-items: center; gap: 8px; } .kb { min-width: 190px; text-align: right; } .kr.rec .kb { color: var(--acc, #fff); font-weight: 600; }
   .kerr { color: #ff9d9d; font-size: 12px; } .ic { width: 42px; height: 42px; border-radius: 13px; display: grid; place-items: center; font-weight: 700; color: #14161f; overflow: hidden; flex: none; } .ic .i { width: 22px; height: 22px; } .ic img { width: 36px; height: 36px; object-fit: contain; }
   .keys { opacity: .6; font-size: 12px; margin-top: 30px; line-height: 1.8; }
-  kbd { background: var(--p-raised, #1c1c23); border: 1px solid var(--p-line, #2a2a33); border-radius: 6px; padding: 2px 7px; font: 600 12px "Segoe UI", sans-serif; margin-left: 3px; }
+  kbd { background: var(--p-raised, #1c1c23); border: 1px solid var(--p-line, #2a2a33); border-radius: 6px; padding: 2px 7px; font: 600 12px var(--uf,"Segoe UI"),"Segoe UI", sans-serif; margin-left: 3px; }
 </style>
 </head>
 <body>

@@ -3,7 +3,7 @@ process.env.ELECTRON_DISABLE_SECURITY_WARNINGS = '1';
 process.env.UV_THREADPOOL_SIZE = process.env.UV_THREADPOOL_SIZE || '16';
 const {
   app, BrowserWindow, Tray, Menu, ipcMain, screen, globalShortcut,
-  dialog, session, desktopCapturer, nativeImage, shell, clipboard, powerMonitor
+  dialog, session, desktopCapturer, nativeImage, shell, clipboard, powerMonitor, webContents
 } = require('electron');
 const path = require('path');
 const fs = require('fs');
@@ -385,7 +385,16 @@ function applyEffects(prev) {
 }
 // uklad tak, jak wyglada na podanym ekranie (miniatury, opis dla AI)
 function shownLayout(c, sw, sh) { const at = layoutHome(c); return (c.layout || []).map(w => { const v = FIT.view(w, FIT.size0(PR.sizeOf, w, sh), at, sw, sh), r = q => Math.round(q * 100) / 100; return { ...w, x: r(v.x / sw * 100), y: r(v.y / sh * 100), s: r(v.S) }; }); }
+// czcionka SynDeska w kazdym oknie programu, takze w tych, ktore nie laduja common.js (ustawienia, kreator, pomoc, edycja)
+const UI_FONTS = { outfit: 'Syn Outfit', manrope: 'Syn Manrope', barlow: 'Syn Barlow', jetbrains: 'Syn JetBrains' };
+function uiFont(wc) {
+  if (wc.isDestroyed() || !wc.getURL().startsWith('file:')) return;
+  const f = UI_FONTS[cfg && cfg.ui && cfg.ui.font];
+  wc.executeJavaScript(f ? `document.documentElement.style.setProperty('--uf', '"${f}"')` : "document.documentElement.style.removeProperty('--uf')").catch(() => {});
+}
+app.on('web-contents-created', (_e, wc) => wc.on('did-finish-load', () => uiFont(wc)));
 function setCfg(patch) {
+  if (patch.ui && 'font' in patch.ui) setImmediate(() => webContents.getAllWebContents().forEach(uiFont));
   const prev = JSON.parse(JSON.stringify(cfg));
   // zmiana presetu podmienia caly wyglad, wiec kopia robi sie zawsze, bez limitu 3 minut
   const LK = patch.preset && PR.PRESETS[patch.preset] && PR.PRESETS[patch.preset].look, newPreset = patch.preset && (patch.preset !== cfg.preset || LK) && PR.PRESETS[patch.preset] && !patch.layout;

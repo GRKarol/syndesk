@@ -1,5 +1,5 @@
 <!doctype html><html lang="pl" data-zoom><head><meta charset="utf-8"><link rel="stylesheet" href="glass.css">
-<style>
+<link rel="stylesheet" href="assets/fonts/fonts.css"><style>
 #card{position:absolute;left:50%;top:8px;width:780px;margin-left:-390px;border-radius:22px;transform:translateY(-130%);opacity:0;transform-origin:50% 0;
   transition:transform var(--dur,260ms) var(--ez,var(--ease)),opacity calc(var(--dur,260ms)*.7) ease,filter var(--dur,260ms) ease!important;will-change:transform,opacity}
 body:not(.open) #card{transition-duration:calc(var(--dur,260ms)*.65),calc(var(--dur,260ms)*.5),calc(var(--dur,260ms)*.5)!important;transition-timing-function:cubic-bezier(.4,0,1,1),ease,ease!important}
@@ -10,12 +10,12 @@ body[data-an=blur] #card{transform:translateY(-24px);filter:blur(16px)}
 body.open #card{transform:none!important;opacity:1;filter:none}
 .bar{display:flex;align-items:center;gap:6px;height:42px;padding:0 10px 0 16px}
 .tm{display:flex;align-items:baseline;gap:8px;cursor:pointer;padding:4px 8px;border-radius:12px}.tm:hover{background:rgba(255,255,255,.1)}
-#time{font:650 16px "Segoe UI Variable Display","Segoe UI",sans-serif}#dt{font-size:11px;opacity:.6}
+#time{font:650 16px var(--uf,"Segoe UI Variable Display"),"Segoe UI Variable Display","Segoe UI",sans-serif}#dt{font-size:11px;opacity:.6}
 .wxs{font-size:12px;opacity:.8;margin-left:4px}
 .sp{flex:1}
 .ib{height:32px;min-width:32px;padding:0 9px;border-radius:12px;display:flex;align-items:center;gap:6px;cursor:pointer;font-size:12px;transition:background .12s,transform .15s var(--spring)}
 .ib:hover{background:rgba(255,255,255,.14)}.ib:active{transform:scale(.92)}.ib .i{width:16px;height:16px}.ib.off{opacity:.45}
-.ib{position:relative}.ib .bdg{position:absolute;right:1px;top:1px;min-width:15px;height:15px;padding:0 4px;border-radius:9px;background:var(--acc);color:var(--onacc,#111);font:700 10px/15px "Segoe UI",sans-serif;text-align:center}
+.ib{position:relative}.ib .bdg{position:absolute;right:1px;top:1px;min-width:15px;height:15px;padding:0 4px;border-radius:9px;background:var(--acc);color:var(--onacc,#111);font:700 10px/15px var(--uf,"Segoe UI"),"Segoe UI",sans-serif;text-align:center}
 .sep{width:1px;height:18px;background:rgba(255,255,255,.18);margin:0 4px}
 /* okienko pod ikona */
 #pp{position:absolute;top:58px;width:318px;border-radius:20px;opacity:0;visibility:hidden;transform:translateY(-8px) scale(.98);transform-origin:50% 0;transition:opacity .14s ease,transform .2s var(--ease),visibility 0s .16s}

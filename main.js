@@ -29,7 +29,7 @@ const PLATFORM = require('./plat'), CAPS = PLATFORM.capsOf(PLAT);
 // Wybor musi byc w argumentach juz przy starcie, stad jednorazowe ponowne uruchomienie.
 const REEXEC = PLAT === 'linux' && process.platform === 'linux' && !!process.env.WAYLAND_DISPLAY && !!process.env.DISPLAY && !process.argv.some(a => a.startsWith('--ozone-platform'));
 if (REEXEC) { app.relaunch({ ...(process.env.APPIMAGE ? { execPath: process.env.APPIMAGE } : {}), args: ['--ozone-platform=x11', ...process.argv.slice(1)] }); app.exit(0); }
-const PKG = require('./pkgicon'), QT = require('./quotes'), PR0 = require('./procs');
+const PKG = require('./pkgicon'), PE = require('./peicon'), QT = require('./quotes'), PR0 = require('./procs');
 const { suggestShortcuts, pickLang, defaultMarkets } = require('./firstrun');
 
 let W = null;
@@ -193,7 +193,7 @@ let panelOpen = false, panelLock = 0, edgeArmed = true, tbDaemon = null;
 let usage = {};
 let apps = [], wins = [];
 const index = new Index();
-let lnkMap = new Map(), urlMap = new Map(), lnkOk = false;
+let lnkMap = new Map(), urlMap = new Map(), lnkAll = new Map(), lnkOk = false;
 let idxCount = 0, idxDone = false;
 
 /* ---------- config ---------- */
@@ -1222,15 +1222,17 @@ const KF = {
   '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}': 'C:\\Windows\\System32', '{F38BF404-1D43-42F2-9305-67DE0B28FC23}': 'C:\\Windows', '{D65231B0-B2F1-4857-A4CE-A8E7C6EA7D27}': 'C:\\Windows\\SysWOW64',
   '{A77F5D77-2E2B-44C3-A6A2-ABA601054A51}': path.join(process.env.APPDATA || '', 'Microsoft', 'Windows', 'Start Menu', 'Programs'),
   '{0139D44E-6AFE-49F2-8690-3DAFCAE6FFB8}': path.join(process.env.ProgramData || '', 'Microsoft', 'Windows', 'Start Menu', 'Programs'),
-  '{F3AF4A6E-3D2A-4D3C-A1BC-9E9AA6D3C6A5}': os.homedir(), '{7D1D3A04-DEBB-4115-95CF-2F29DA2920DA}': DIRS.downloads
+  '{905E63B6-C1BF-494E-B29C-65B732D3D21A}': process.env['ProgramFiles'], '{5CD7AEE2-2219-4A67-B85D-6C9CE15660CB}': path.join(process.env.LOCALAPPDATA || '', 'Programs'),
+  '{F1B32785-6FBA-4FCF-9D55-7B8E7F157091}': process.env.LOCALAPPDATA, '{3EB685DB-65F9-4CF6-A03A-E3EF65729F3D}': process.env.APPDATA, '{62AB5D82-FDC1-4DC3-A9DD-070D1D495D97}': process.env.ProgramData,
+  '{5E6C858F-0E22-4760-9AFE-EA3317B67173}': os.homedir(), '{374DE290-123F-4565-9164-39C4925E467B}': DIRS.downloads, '{B4BFCC3A-DB2C-424C-B029-7FE99A87C641}': DIRS.desktop
 };
 function expandKF(n) { const m = n.match(/^(\{[0-9A-Fa-f-]{36}\})\\(.*)$/); if (m && KF[m[1].toUpperCase()]) return path.join(KF[m[1].toUpperCase()], m[2]); return n; }
 function scanLnks() {
   if (NAT) return;
   const roots = [path.join(process.env.APPDATA || '', 'Microsoft', 'Windows', 'Start Menu', 'Programs'), path.join(process.env.ProgramData || '', 'Microsoft', 'Windows', 'Start Menu', 'Programs')];
-  const map = new Map(), um = new Map();
-  const walk = (d, depth) => { try { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const f = path.join(d, e.name); if (e.isDirectory() && depth < 3) walk(f, depth + 1); else if (/\.lnk$/i.test(e.name)) map.set(fold(e.name.replace(/\.lnk$/i, '')), f); else if (/\.url$/i.test(e.name)) um.set(fold(e.name.replace(/\.url$/i, '')), f); } } catch {} };
-  roots.forEach(r => walk(r, 0)); lnkMap = map; urlMap = um; lnkOk = true; icoBad.clear();
+  const map = new Map(), um = new Map(), all = new Map(), put = (m, n, f) => { const k = fold(n); m.set(k, f); all.set(k, [...(all.get(k) || []), f]); };
+  const walk = (d, depth) => { try { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const f = path.join(d, e.name); if (e.isDirectory() && depth < 3) walk(f, depth + 1); else if (/\.lnk$/i.test(e.name)) put(map, e.name.replace(/\.lnk$/i, ''), f); else if (/\.url$/i.test(e.name)) put(um, e.name.replace(/\.url$/i, ''), f); } } catch {} };
+  roots.forEach(r => walk(r, 0)); lnkMap = map; urlMap = um; lnkAll = all; lnkOk = true; icoBad.clear();
 }
 let recentsCache = { t: 0, v: [] };
 // programy i ostatnio uzywane z poprzedniego uruchomienia: dock ma zawartosc od pierwszej klatki, a odswiezenie moze poczekac, az komputer skonczy wstawac
@@ -1302,16 +1304,24 @@ async function shellIcon(name) {
 }
 async function winIcon(it) {
   const why = [], ok = (n, u) => { const g = u === 'domyslna'; if (u && !g) return u; why.push(n + (g ? ': domyslna' : ': brak')); return ''; };
-  const file = async f => { if (/\.ico$/i.test(f)) { let i = nativeImage.createFromPath(f); if (i.isEmpty()) { const b = icoPng(f); if (b) i = nativeImage.createFromBuffer(b); } return imgUrl(i); } const u = imgUrl(await app.getFileIcon(f, { size: 'large' })); return (await generic()).has(u) ? 'domyslna' : u; };
+  const file = async (f, idx = 0) => { if (/\.ico$/i.test(f)) { let i = nativeImage.createFromPath(f); if (i.isEmpty()) { const b = icoPng(f); if (b) i = nativeImage.createFromBuffer(b); } return imgUrl(i); }
+    // ikona wprost z pliku, bo getFileIcon czesci programow daje domyslna. Zasob sieciowy moglby zatrzymac program, wiec tam pyta Windows
+    if (/\.(exe|dll|scr|cpl|icl)$|[\\/][^\\/.]+$/i.test(f) && !/^\\\\/.test(f)) { const b = PE.iconOf(f, idx), u = b ? imgUrl(nativeImage.createFromBuffer(b)) : ''; if (u) return u; if (idx) return ''; }
+    const u = imgUrl(await app.getFileIcon(f, { size: 'large' })); return (await generic()).has(u) ? 'domyslna' : u; };
   const pack = async (aid, exe) => { const own = PKG.pkgOf(exe), pfn = aid ? aid.split('!')[0].toLowerCase() : own && own.pfn; if (!pfn) return ''; const dir = own && own.pfn === pfn && fs.existsSync(own.dir) ? own.dir : await pkgDir(pfn); for (const f of dir ? PKG.pkgLogo(dir, aid && aid.split('!')[1], exe) : []) { const u = imgUrl(nativeImage.createFromPath(f)); if (u) return u; } return ''; };
-  const steps = async (p, plan) => { for (const x of plan) { const u = x.aid ? await pack(x.aid, '') || await shellIcon('shell:AppsFolder\\' + x.aid) : x.shell ? await shellIcon(p) : await file(x.file); if (u && u !== 'domyslna') return u; } return 'domyslna'; };
-  const any = async p => /\.lnk$/i.test(p) ? steps(p, PKG.lnkPlan((() => { try { return shell.readShortcutLink(p); } catch { return null; } })(), fs.existsSync)) : /\.url$/i.test(p) ? steps(p, PKG.urlPlan((() => { try { return fs.readFileSync(p, 'latin1'); } catch { return ''; } })(), fs.existsSync)) : file(p);
+  const steps = async (p, plan) => { for (const x of plan) { const u = x.aid ? await pack(x.aid, '') || await shellIcon('shell:AppsFolder\\' + x.aid) : x.shell ? await shellIcon(p) : await file(x.file, x.idx); if (u && u !== 'domyslna') return u; } return 'domyslna'; };
+  const link = p => { try { return shell.readShortcutLink(p); } catch { return null; } }, text = p => { try { return fs.readFileSync(p, 'latin1'); } catch { return ''; } };
+  const any = async p => /\.lnk$/i.test(p) ? steps(p, PKG.lnkPlan(link(p), fs.existsSync)) : /\.url$/i.test(p) ? steps(p, PKG.urlPlan(text(p), fs.existsSync)) : file(p);
   const packed = s => /!/.test(s || '') && !/^[A-Za-z]:|^\{/.test(s), T = async (n, f) => { let u = ''; try { u = await f(); } catch (e) { why.push(n + ': ' + String(e.message).slice(0, 60)); return ''; } return ok(n, u); };
-  // program z menu Start: pakiet, plik albo skrot, na koncu to samo zrodlo, z ktorego ikony bierze menu Start
+  // program z menu Start: pakiet, jego wlasny skrot, plik, na koncu to samo zrodlo, z ktorego ikony bierze menu Start.
+  // Skrot jest szukany po nazwie, a nazwy sie powtarzaja ("User Manual", "ReadMe"), dlatego musi prowadzic do tego samego programu
   const start = async a => {
     if (packed(a.appId)) { const u = await T('pakiet', () => pack(a.appId, '')); if (u) return u; }
-    const full = expandKF(a.appId || ''), n = fold(a.name || ''), p = [...new Set([a.path, /^[A-Za-z]:\\/.test(full) ? full : '', lnkMap.get(n), urlMap.get(n)])].filter(x => x && !x.startsWith('shell:'));
-    for (const x of p) { const u = await T(/\.(lnk|url)$/i.test(x) ? 'skrot' : 'plik', () => any(x)); if (u) return u; }
+    const full = expandKF(a.appId || ''), all = lnkAll.get(fold(a.name || '')) || [], isL = x => /\.(lnk|url)$/i.test(x), cnt = new Set(all.map(x => (/\.lnk$/i.test(x) && (link(x) || {}).target || x).toLowerCase())).size, abs = /^[A-Za-z]:\\/.test(full), viaL = [...new Set([...all, a.path && isL(a.path) ? a.path : ''])].filter(x => x && (/\.lnk$/i.test(x) ? PKG.lnkFits(link(x), full, cnt) : PKG.urlFits(text(x), full, cnt)));
+    // dokument albo narzedzie .msc: getFileIcon zna tylko ikone typu pliku, wiec najpierw menu Start
+    if (abs && !/\.exe$/i.test(full) && !viaL.length) { const u = await T('menu Start', () => shellIcon('shell:AppsFolder\\' + a.appId)); if (u) return u; }
+    const p = [...new Set([...viaL, abs && fs.existsSync(full) ? full : '', a.path && !isL(a.path) && !a.path.startsWith('shell:') ? a.path : ''])].filter(Boolean); if (abs && !fs.existsSync(full)) why.push('pliku programu nie ma');
+    for (const x of p) { const u = await T(isL(x) ? 'skrot' : 'plik', () => any(x)); if (u) return u; }
     return a.appId ? T('menu Start', () => shellIcon('shell:AppsFolder\\' + a.appId)) : '';
   };
   if (it.type === 'app') return { url: await start(it), why };

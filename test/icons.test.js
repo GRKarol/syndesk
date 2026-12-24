@@ -18,11 +18,18 @@ test('ikony: najlepszy rozmiar, bez podobnych nazw i bez wysokiego kontrastu, ta
 test('ikony: skrot z plikiem .ico, numerem ikony, zmienna srodowiskowa i znikajacym celem', () => {
   const env = { ProgramFiles: 'C:\\PF' }, on = (...l) => p => l.includes(p);
   assert.deepEqual(K.lnkPlan({ target: 'C:\\a.exe', icon: '%programfiles%\\a.ico', iconIndex: 0 }, on('C:\\a.exe', 'C:\\PF\\a.ico'), env), [{ file: 'C:\\PF\\a.ico' }, { file: 'C:\\a.exe' }, { shell: true }]);
-  assert.deepEqual(K.lnkPlan({ target: 'C:\\a.exe', icon: 'C:\\x.dll', iconIndex: 21 }, on('C:\\a.exe', 'C:\\x.dll'), env), [{ shell: true }, { file: 'C:\\a.exe' }]);
+  assert.deepEqual(K.lnkPlan({ target: 'C:\\a.exe', icon: 'C:\\x.dll', iconIndex: 21 }, on('C:\\a.exe', 'C:\\x.dll'), env), [{ file: 'C:\\x.dll', idx: 21 }, { shell: true }, { file: 'C:\\a.exe' }]);
   assert.deepEqual(K.lnkPlan({ target: 'C:\\nie.exe' }, on(), env), [{ shell: true }]); assert.deepEqual(K.lnkPlan(null, on(), env), [{ shell: true }]);
   assert.deepEqual(K.lnkPlan({ target: 'C:\\e.exe', args: 'shell:AppsFolder\\A_b!App' }, on(), env)[0], { aid: 'A_b!App' });
   assert.deepEqual(K.urlPlan('[InternetShortcut]\r\nURL=steam://rungameid/1\r\nIconFile=C:\\g.ico\r\nIconIndex=0', on('C:\\g.ico'), env)[0], { file: 'C:\\g.ico' }); assert.deepEqual(K.urlPlan('', on(), env), [{ shell: true }]);
 });
 test('ikony: dziennik bez nazwy uzytkownika, ponowne proby coraz rzadziej', () => {
   assert.equal(K.shortPath('C:\\Users\\jan\\AppData\\x.exe', 'C:\\Users\\jan'), '~\\AppData\\x.exe'); assert.equal(K.shortPath('D:\\Users\\Anna Nowak\\x.exe', 'C:\\Users\\jan'), 'D:\\Users\\*\\x.exe'); assert.equal(K.retryIn(1), 2000); assert.ok(K.retryIn(6) > K.retryIn(5)); assert.equal(K.retryIn(60), 600000);
+});
+test('ikony: skrot o tej samej nazwie musi prowadzic do tego samego programu', () => {
+  const env = { ProgramFiles: 'C:\\PF' }, L = t => ({ target: t });
+  assert.ok(K.lnkFits(L('%ProgramFiles%\\\\R\\EULA.txt'), 'C:\\PF\\r\\EULA.txt', 2, env)); assert.ok(!K.lnkFits(L('C:\\PF\\R (x64)\\EULA.txt'), 'C:\\PF\\R (arm64)\\EULA.txt', 1, env));
+  assert.ok(!K.lnkFits(L('C:\\SADP\\User Manual.pdf'), 'https://manual.example.com/', 1, env)); assert.ok(K.lnkFits(L(''), 'https://a.b/', 1, env));
+  assert.ok(K.lnkFits(L('C:\\x\\Update.exe'), 'com.squirrel.X.X', 1, env)); assert.ok(!K.lnkFits(L('C:\\x\\Update.exe'), 'com.squirrel.X.X', 2, env)); assert.ok(K.lnkFits(null, 'C:\\a.exe', 1, env));
+  const u = '[InternetShortcut]\r\nURL=steam://rungameid/1\r\n'; assert.ok(K.urlFits(u, 'steam://rungameid/1', 2)); assert.ok(!K.urlFits(u, 'steam://rungameid/2', 1)); assert.ok(K.urlFits(u, 'Gra', 1)); assert.ok(!K.urlFits(u, 'C:\\a.exe', 1));
 });

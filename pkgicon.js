@@ -28,13 +28,17 @@ const envOf = (s, env) => String(s || '').replace(/%([^%]+)%/g, (m, k) => { cons
 // Kolejne zrodla ikony skrotu. shell = zapytaj Windows o ikone samego skrotu (numer ikony w pliku, skroty instalatora, cele, ktorych nie widac)
 function lnkPlan(sl, exists, env = process.env) {
   const out = [], icon = envOf(sl && sl.icon, env).replace(/^"|"$/g, ''), target = envOf(sl && sl.target, env), m = /shell:AppsFolder\\([^\s"]+![^\s"]+)/i.exec((sl && sl.args) || '');
-  if (m) out.push({ aid: m[1] }); if (icon && exists(icon)) out.push(sl.iconIndex && !/\.ico$/i.test(icon) ? { shell: true } : { file: icon });
-  if (target && exists(target) && target !== icon) out.push({ file: target }); if (!out.some(x => x.shell)) out.push({ shell: true }); return out;
+  if (m) out.push({ aid: m[1] }); if (icon && exists(icon)) out.push(...(sl.iconIndex && !/\.ico$/i.test(icon) ? [{ file: icon, idx: sl.iconIndex }, { shell: true }] : [{ file: icon }]));
+  if (/\.msc$/i.test(target) && !out.some(x => x.shell)) out.push({ shell: true }); if (target && exists(target) && target !== icon) out.push({ file: target }); if (!out.some(x => x.shell)) out.push({ shell: true }); return out;
 }
+// Czy skrot znaleziony po nazwie prowadzi do programu o tym identyfikatorze (juz ze sciezka zamiast {GUID}). Identyfikator bez sciezki nic nie mowi o celu: wtedy tylko nazwa, ktora sie nie powtarza
+const isUrl = s => /^[a-z][a-z0-9+.-]+:/i.test(s || ''), same = (a, b) => parts(a).join('\\').toLowerCase() === parts(b).join('\\').toLowerCase();
+function lnkFits(sl, id, n = 1, env = process.env) { const t = envOf(sl && sl.target, env); if (/^[A-Za-z]:\\/.test(id || '')) return t ? same(t, id) : n < 2; return isUrl(id) ? !t && n < 2 : n < 2; }
+const urlFits = (txt, id, n = 1) => { if (/^[A-Za-z]:\\/.test(id || '')) return false; const u = ((/^URL=(.+)$/mi.exec(txt) || [])[1] || '').trim(); return isUrl(id) && u ? u.replace(/\/$/, '').toLowerCase() === id.replace(/\/$/, '').toLowerCase() : n < 2; };
 // skrot internetowy (gry Steam i Epic w menu Start): ikona jest w srodku pliku
 const urlPlan = (txt, exists, env = process.env) => { const f = envOf((/^IconFile=(.+)$/mi.exec(txt) || [])[1], env).trim(), i = +(/^IconIndex=(-?\d+)/mi.exec(txt) || [])[1] || 0; return f && exists(f) && (/\.ico$/i.test(f) || !i) ? [{ file: f }, { shell: true }] : [{ shell: true }]; };
 // sciezka do dziennika: bez nazwy uzytkownika
 const shortPath = (p, home) => { let s = String(p || ''); if (home && s.toLowerCase().startsWith(home.toLowerCase())) s = '~' + s.slice(home.length); return s.replace(/([\\/](?:Users|home)[\\/])[^\\/]+/gi, '$1*').slice(0, 200); };
 // po nieudanej probie: szybko kilka razy (system dopiero wstaje), potem coraz rzadziej. Nieudanej ikony nigdy nie zapamietujemy na stale
 const retryIn = n => n < 5 ? 2000 : Math.min(600000, 30000 * 2 ** (n - 5));
-module.exports = { pkgOf, logoOf, logoFile, pkgLogo, lnkPlan, urlPlan, envOf, shortPath, retryIn };
+module.exports = { pkgOf, logoOf, logoFile, pkgLogo, lnkPlan, lnkFits, urlPlan, urlFits, envOf, shortPath, retryIn };

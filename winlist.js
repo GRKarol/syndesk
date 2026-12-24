@@ -3,7 +3,7 @@ module.exports = function (koffi) {
   const u = koffi.load('user32.dll'), k = koffi.load('kernel32.dll'), d = koffi.load('dwmapi.dll'), H = 'intptr', f = (l, r, n, a) => l.func('__stdcall', n, r, a);
   const topW = f(u, H, 'GetTopWindow', [H]), get = f(u, H, 'GetWindow', [H, 'uint32']), vis = f(u, 'bool', 'IsWindowVisible', [H]), gl = f(u, 'int32', 'GetWindowLongW', [H, 'int']), text = f(u, 'int', 'GetWindowTextW', [H, 'void *', 'int']), cls = f(u, 'int', 'GetClassNameW', [H, 'void *', 'int']), pidOf = f(u, 'uint32', 'GetWindowThreadProcessId', [H, 'void *']);
   const attr = f(d, 'int32', 'DwmGetWindowAttribute', [H, 'uint32', 'void *', 'uint32']), open = f(k, H, 'OpenProcess', ['uint32', 'bool', 'uint32']), close = f(k, 'bool', 'CloseHandle', [H]), img = f(k, 'bool', 'QueryFullProcessImageNameW', [H, 'uint32', 'void *', 'void *']), post = f(u, 'bool', 'PostMessageW', [H, 'uint32', 'uintptr', 'intptr']);
-  const b4 = Buffer.alloc(4), buf = Buffer.alloc(1024), str = n => buf.toString('utf16le', 0, n * 2); let cache = new Map(), aids = new Map(), frames = new Map();
+  const b4 = Buffer.alloc(4), buf = Buffer.alloc(1024), str = n => buf.toString('utf16le', 0, n * 2); let cache = new Map(), aids = new Map(), frames = new Map(), rest = new Map();
   function exeOf(pid) { const h = open(0x1000, false, pid); if (!h) return ''; try { b4.writeUInt32LE(512); return img(h, 0, buf, b4) ? str(b4.readUInt32LE()) : ''; } finally { close(h); } }
   // Identyfikator programu ze Sklepu (AppUserModelID): z niego jest ikona i laczenie okien jednego programu. Zwykly program go nie ma.
   let aumid = null; try { aumid = f(k, 'int32', 'GetApplicationUserModelId', [H, 'void *', 'void *']); } catch {}
@@ -15,12 +15,14 @@ module.exports = function (koffi) {
   function owned(own) { const seen = new Set(); let h = topW(0); for (let i = 0; h && i < 3000 && !seen.has(h); i++, h = get(h, 2)) { seen.add(h); if (get(h, 4) === own && vis(h) && !cloak(h) && !flat(h)) return h; } return 0; }
   const flat = h => { const r = rc(h); return !!r && !iconic(h) && (r.r - r.l < 1 || r.b - r.t < 1); };
   let odd = [];
+  // okno pominiete na liscie (narzedziowe albo bez tytulu): takie jest "Wybierz aplikacje", a dziennik ma je widziec
+  function skipped(h, nr) { pidOf(h, b4); const pid = b4.readUInt32LE(), exe = rest.has(pid) ? rest.get(pid) : exeOf(pid); nr.set(pid, exe); if (/[\\/]OpenWith\.exe$/i.test(exe)) odd.push({ h, pid, cls: '', exe }); }
   function list() {
-    const out = [], seen = new Set(), next = new Map(), na = new Map(), nf = new Map(); odd = []; let h = topW(0);
+    const out = [], seen = new Set(), next = new Map(), na = new Map(), nf = new Map(), nr = new Map(); odd = []; let h = topW(0);
     for (let i = 0; h && i < 3000 && !seen.has(h); i++, h = get(h, 2)) {
       seen.add(h); if (!vis(h)) continue; b4.writeInt32LE(0); attr(h, 14, b4, 4); if (b4.readInt32LE()) continue;
-      const ex = gl(h, -20), tool = ex & 0x80, app = ex & 0x40000; if (tool && !app) continue; if (get(h, 4) && !app) continue;
-      const n = text(h, buf, 256); if (!n) continue; const title = str(n), c = str(cls(h, buf, 64)); pidOf(h, b4); const pid = b4.readUInt32LE();
+      const ex = gl(h, -20), tool = ex & 0x80, app = ex & 0x40000; if (tool && !app || get(h, 4) && !app) { skipped(h, nr); continue; }
+      const n = text(h, buf, 256); if (!n) { skipped(h, nr); continue; } const title = str(n), c = str(cls(h, buf, 64)); pidOf(h, b4); const pid = b4.readUInt32LE();
       if (/^(SynDesk|Program Manager|Settings)$/.test(title) && /Progman|Chrome_WidgetWin/.test(c)) continue;
       if (/^(Progman|WorkerW|Shell_TrayWnd|Shell_SecondaryTrayWnd|XamlExplorerHostIslandWindow|Windows\.UI\.Core\.CoreWindow)$/.test(c)) continue;
       // numer procesu bywa uzyty ponownie, wiec sciezka jest pamietana tylko dopoki proces ma okna
@@ -28,7 +30,7 @@ module.exports = function (koffi) {
       if (flat(h)) { const o = owned(h); odd.push({ h, pid, cls: c, exe }); if (!o) continue; const m = text(o, buf, 256), t = m ? str(m) : title; out.push({ h: o, pid, cls: str(cls(o, buf, 64)), title: t, exe, aid }); continue; }
       out.push({ h, pid, cls: c, title, exe, aid });
     }
-    cache = next; aids = na; frames = nf; const uniq = new Set(); return out.filter(w => !uniq.has(w.h) && uniq.add(w.h));   // okno z wlasnym przyciskiem mogloby wejsc drugi raz przez wlasciciela
+    cache = next; aids = na; frames = nf; rest = nr; const uniq = new Set(); return out.filter(w => !uniq.has(w.h) && uniq.add(w.h));   // okno z wlasnym przyciskiem mogloby wejsc drugi raz przez wlasciciela
   }
   // okna od gory do dolu razem z polozeniem (piksele ekranu): do szkla, wiec bez wlasnych, zwinietych i przepuszczajacych klikniecia nakladek
   const rectOf = f(u, 'bool', 'GetWindowRect', [H, 'void *']), iconic = f(u, 'bool', 'IsIconic', [H]), zoomed = f(u, 'bool', 'IsZoomed', [H]), isWin = f(u, 'bool', 'IsWindow', [H]), hung = f(u, 'bool', 'IsHungAppWindow', [H]), b16 = Buffer.alloc(16);

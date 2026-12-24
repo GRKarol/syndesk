@@ -39,7 +39,7 @@ const inside = (p, d) => low(p).startsWith(low(d).replace(/\\+$/, '') + '\\');
 function uninstallRefs(entries, name, targets, env = {}) {
   const k = key(name), dirs = targets.filter(Boolean).map(t => W.dirname(t)).filter(own), byDir = [], byName = [];
   for (const e of entries || []) {
-    const ref = iconRef(e.DisplayIcon, env); if (!ref) continue;
+    const ref = iconRef(e.DisplayIcon, env); if (!ref || /unins/i.test(W.basename(ref.file))) continue;   // bez ikon deinstalatorow
     const loc = envOf(e.InstallLocation, env).replace(/^"|"$/g, '').replace(/\\+$/, '');
     if (targets.some(t => t && own(loc) && inside(t, loc)) || dirs.some(d => low(d) === low(W.dirname(ref.file)))) byDir.push(ref);
     else if (k && key(e.DisplayName) === k) byName.push(ref);

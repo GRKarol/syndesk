@@ -21,7 +21,9 @@ test('martwe: flaga MSI w naglowku .lnk', () => { const h = Buffer.alloc(24); h.
 test('ikona z listy odinstalowywania: po folderze i po nazwie', () => {
   const E = [{ DisplayName: 'Tesseract-OCR - open source OCR engine 5.3.1', DisplayIcon: '"C:\\Program Files\\Tesseract-OCR\\tesseract-uninstall.exe",0', InstallLocation: 'C:\\Program Files\\Tesseract-OCR' },
     { DisplayName: 'Inny', DisplayIcon: 'C:\\Program Files\\Inny\\i.ico', InstallLocation: 'C:\\Program Files' }, { DisplayName: 'MSI', DisplayIcon: 'C:\\Windows\\System32\\msiexec.exe,0' }];
-  assert.equal(S.uninstallRefs(E, 'Console', ['C:\\Program Files\\Tesseract-OCR\\winpath.exe'])[0].file, 'C:\\Program Files\\Tesseract-OCR\\tesseract-uninstall.exe');
+  assert.deepEqual(S.uninstallRefs(E, 'Console', ['C:\\Program Files\\Tesseract-OCR\\winpath.exe']), [], 'ikona deinstalatora nie przechodzi');
+  const E2 = [{ DisplayName: 'T', DisplayIcon: 'C:\\Program Files\\Tesseract-OCR\\t.ico', InstallLocation: 'C:\\Program Files\\Tesseract-OCR' }];
+  assert.equal(S.uninstallRefs(E2, 'Console', ['C:\\Program Files\\Tesseract-OCR\\winpath.exe'])[0].file, 'C:\\Program Files\\Tesseract-OCR\\t.ico');
   assert.equal(S.uninstallRefs(E, 'Inny 2.0', [])[0].file, 'C:\\Program Files\\Inny\\i.ico');
   assert.deepEqual(S.uninstallRefs(E, 'Cos', ['C:\\Program Files\\Cos\\a.exe']), [], 'wspolny folder to nie dopasowanie');
   assert.deepEqual(S.iconRef('C:\\a.dll,-12'), { file: 'C:\\a.dll', idx: -12 }); assert.equal(S.iconRef('brak'), null);

@@ -19,6 +19,7 @@ const NT = require('./notify');
 const POWER = require('./power');
 const APPLY = require('./apply');
 const { under, WinTrack, exeN } = require('./under');
+const { Assoc, winAsk, OPENWITH, SYSEXE, extOf, schemeOf, redact } = require('./assoc'), { Saver, winApi, simApi } = require('./saver');
 const { WinBoot } = require('./winboot'), { Depth } = require('./depth');
 // SYNDESK_PLATFORM tylko do testow: udaje inny system na atrapach
 const PLAT = process.env.SYNDESK_PLATFORM || process.platform, WIN = PLAT === 'win32';
@@ -45,6 +46,7 @@ if (WIN) try {
     power: f(k32, 'bool', 'GetSystemPowerStatus', ['void *']), root: f(u, H, 'GetAncestor', [H, 'uint32']), spi: f(u, 'bool', 'SystemParametersInfoW', ['uint32', 'uint32', 'void *', 'uint32']), sm: f(u, 'int', 'GetSystemMetrics', ['int']), aks: f(u, 'int16', 'GetAsyncKeyState', ['int']), zoomed: f(u, 'bool', 'IsZoomed', [H]), koffi
   };
   try { W.list = require('./winlist')(koffi); } catch (e) { global.__werr = 'winlist ' + e.message; }
+  try { W.assoc = new Assoc(winAsk(koffi)); } catch (e) { global.__werr = 'assoc ' + e.message; }
   try { W.quns = f(koffi.load('shell32.dll'), 'int32', 'SHQueryUserNotificationState', ['void *']); } catch {}
 } catch (e) { W = null; global.__werr = String(e && e.stack || e); }
 // Chromium zjada klikniecie w oknie, ktore nie moze dostac fokusu (MA_NOACTIVATEANDEAT). Pulpit odpowiada sam: klik tak, aktywacja nie.
@@ -90,7 +92,14 @@ const wlog = () => path.join(DATA, 'okna.log'), track = new WinTrack();
 const winSt = s => !s.alive ? 'nie istnieje' : `widoczne=${+s.vis} zwiniete=${+s.iconic} pelne=${+s.zoomed} wisi=${+s.hung} cloaked=${s.cloaked} klasa=${s.cls} rect=${s.rect} ex=${s.ex}`;
 function winWrite(l) { try { fs.mkdirSync(DATA, { recursive: true }); if (fs.existsSync(wlog()) && fs.statSync(wlog()).size > 300000) fs.renameSync(wlog(), wlog() + '.1'); fs.appendFileSync(wlog(), new Date().toLocaleDateString('sv') + ' ' + lt() + ' ' + l + '\n'); } catch {} }
 function winLog(what, h) { if (W && W.list) try { const w = winSeen.get(Number(h)); winWrite(`${what} | ${w ? exeN(w) : '?'} #${h} | ${winSt(W.list.probe(h))}`); } catch (e) { dlog('okna.log ' + e.message); } }
-function winWatch() { if (!W || !W.list) return; try { for (const e of track.step(W.list.list().filter(w => w.pid !== process.pid), W.list.probe)) winWrite(`${e.ev} | ${e.n} #${e.h} | ${winSt(e.s)}`); } catch (e) { dlog('okna.log ' + e.message); } }
+function winWatch() { if (!W || !W.list) return; try { for (const e of track.step(W.list.list().filter(w => w.pid !== process.pid), W.list.probe)) winWrite(`${e.ev} | ${e.n} #${e.h} | ${winSt(e.s)}`); owWatch(); } catch (e) { dlog('okna.log ' + e.message); } }
+// Okno "Wybierz aplikacje": zapis, kto je wywolal, bo po zamknieciu juz sie tego nie odczyta. Bez nazw plikow i adresow.
+const owSeen = new Set(); let lastOpen = null;
+function owWatch() {
+  const now = new Set(); for (const w of [...W.list.odd(), ...W.list.list()]) if (OPENWITH.test(w.exe || '')) now.add(w.pid);
+  for (const pid of now) if (!owSeen.has(pid)) { const p = W.list.who(pid); winWrite(`okno "Wybierz aplikacje" | OpenWith.exe pid=${pid} | argumenty: ${redact(p.cmd)} | rodzic: ${PB.basename(p.parent || '') || '?'} pid=${p.ppid} | SynDesk otwieral ostatnio: ${lastOpen ? lastOpen.what + ', ' + Math.round((Date.now() - lastOpen.t) / 1000) + ' s temu' : 'nic'}`); }
+  owSeen.clear(); for (const pid of now) owSeen.add(pid);
+}
 function winDump(why) { if (!W || !W.list) return; try { winWrite('--- ' + why + ', okno z przodu #' + W.fg()); for (const w of W.list.stack(-1).slice(0, 40)) winWrite(`    #${w.h} | ${winSt(W.list.probe(w.h))}`); } catch (e) { dlog('okna.log ' + e.message); } }
 // zamkniecie z listy SynDeska: stan przed i po, bo wtedy wlasnie znika "szary ekran"
 function winClose(h) {
@@ -99,8 +108,20 @@ function winClose(h) {
 }
 // okno zniknelo albo program je schowal: program z jedna kopia sam pokaze swoje okno, gdy uruchomic go jeszcze raz
 function reopenApp(w) {
-  if (!w || !w.exe) return; winWrite('uruchamiam ponownie | ' + exeN(w)); const n = fold(PB.basename(w.exe).replace(/\.exe$/i, '')), a = apps.find(x => fold(x.n) === n || x.appId.toLowerCase() === w.exe.toLowerCase());
-  if (a) launchApp(a.appId); else if (!/\\WindowsApps\\/i.test(w.exe) && fs.existsSync(w.exe)) shell.openPath(w.exe);
+  if (!w || !w.exe) return; if (WIN && (SYSEXE.test(w.exe) || !/\.exe$/i.test(w.exe))) { winWrite('okno systemowe, nie uruchamiam ponownie | ' + exeN(w)); refreshWins(); return; } winWrite('uruchamiam ponownie | ' + exeN(w)); const n = fold(PB.basename(w.exe).replace(/\.exe$/i, '')), a = apps.find(x => fold(x.n) === n || x.appId.toLowerCase() === w.exe.toLowerCase());
+  if (a) launchApp(a.appId); else if (!/\\WindowsApps\\/i.test(w.exe) && fs.existsSync(w.exe)) openFile(w.exe);
+}
+// Otwieranie plikow i adresow. Bez skojarzonego programu Windows pokazalby okno "Wybierz aplikacje", wiec mowimy to sami i pokazujemy plik w folderze.
+function noApp(what) { dlog('brak programu: ' + what); islePush([{ kind: 'self', key: 'noapp' + Date.now(), app: 'SynDesk', title: tl('Brak programu do otwarcia', 'No app to open this'), body: tl(`Windows nie ma programu dla: ${what}.`, `Windows has no app for: ${what}.`), t: Date.now() }]); }
+function openFile(p) {
+  p = String(p || ''); if (!p) return Promise.resolve(''); let dir = false, there = false; try { dir = fs.statSync(p).isDirectory(); there = true; } catch {}
+  const what = dir ? 'folder' : extOf(p) || tl('plik bez rozszerzenia', 'a file with no extension'); lastOpen = { what, t: Date.now() };
+  if (W && W.assoc && there && !dir) { let q = p; if (/\.lnk$/i.test(p)) try { const t = shell.readShortcutLink(p).target; if (t && fs.statSync(t).isFile()) q = t; } catch {} if (!W.assoc.file(q)) { noApp(extOf(q) || what); shell.showItemInFolder(q); return Promise.resolve(''); } }
+  return shell.openPath(p);
+}
+async function openUri(u) {
+  const s = schemeOf(u); lastOpen = { what: s + ':', t: Date.now() }; if (W && W.assoc && !W.assoc.uri(u)) { noApp(s + ':'); return false; }
+  try { await shell.openExternal(u); return true; } catch (e) { dlog('adres ' + s + ': ' + e.message); return false; }
 }
 const winSeen = new Map();   // ostatnio widziane okna: ikona na pulpicie bywa o chwile starsza niz lista
 function actWin(h) { h = Number(h); const w = winSeen.get(h); if (!nativeActivate(h) && W && W.list && W.list.isWin(h)) reopenApp(w); }
@@ -831,8 +852,8 @@ async function runShortcut(sc) {
   const steps = (sc.steps || '').split(/\r?\n/).map(x => x.trim()).filter(Boolean);
   for (const st of steps) {
     const m = st.match(/^(url|open|app|cmd|wait)\s+(.*)$/i); const kind = m ? m[1].toLowerCase() : (/^https?:\/\//i.test(st) ? 'url' : 'open'); const arg = m ? m[2] : st;
-    if (kind === 'url') await shell.openExternal(/^[a-z]+:\/\//i.test(arg) ? arg : 'https://' + arg);
-    else if (kind === 'open') await shell.openPath(arg.replace(/^"|"$/g, ''));
+    if (kind === 'url') await openUri(/^[a-z]+:\/\//i.test(arg) ? arg : 'https://' + arg);
+    else if (kind === 'open') await openFile(arg.replace(/^"|"$/g, ''));
     else if (kind === 'app') { const a = apps.find(x => fold(x.n) === fold(arg)) || apps.find(x => fold(x.n).includes(fold(arg))); if (a) launchApp(a.appId); }
     else if (kind === 'cmd' && NAT) { const c = spawn('/bin/sh', ['-c', arg], { detached: true, stdio: 'ignore', cwd: os.homedir(), env: NAT.env() }); c.on('error', e => dlog('cmd: ' + e.message)); c.unref(); }
     else if (kind === 'cmd') spawn('powershell.exe', ['-NoProfile', '-WindowStyle', 'Hidden', '-Command', arg], { windowsHide: true, detached: true, stdio: 'ignore' }).unref();
@@ -851,7 +872,7 @@ async function openSpotify() {
   await refreshWins();
   const w = wins.find(x => /spotify/i.test(PB.basename(x.exe || '')));
   if (w && nativeActivate(w.h)) return;
-  const a = apps.find(x => /spotify/i.test(x.appId) || fold(x.n) === 'spotify'); if (a) launchApp(a.appId); else shell.openExternal('spotify:');
+  const a = apps.find(x => /spotify/i.test(x.appId) || fold(x.n) === 'spotify'); if (a) launchApp(a.appId); else openUri('spotify:');
 }
 /* ---------- obciazenie ---------- */
 let cpuPrev2 = null;
@@ -1140,9 +1161,9 @@ function runCmd(id) {
     case 'quit': userQuit(); break;
     case 'taskbar': setCfg({ hideTaskbar: !cfg.hideTaskbar }); break;
     case 'wall': nextWall(1); break;
-    case 'wallfolder': fs.mkdirSync(WALLS, { recursive: true }); shell.openPath(WALLS); break;
+    case 'wallfolder': fs.mkdirSync(WALLS, { recursive: true }); openFile(WALLS); break;
     case 'taskmgr': if (NAT) { NAT.taskmgr(); break; } spawn('taskmgr.exe', [], { detached: true, stdio: 'ignore' }).unref(); break;
-    case 'winsettings': if (NAT) { NAT.settings(''); break; } shell.openExternal('ms-settings:'); break;
+    case 'winsettings': if (NAT) { NAT.settings(''); break; } openUri('ms-settings:'); break;
     case 'recycle': if (NAT) { NAT.openTrash(); break; } spawn('explorer.exe', ['shell:RecycleBinFolder'], { detached: true, stdio: 'ignore' }).unref(); break;
     case 'reindex': startIndex(); break;
     case 'windiag': winDump('stan na zyczenie'); if (fs.existsSync(wlog())) shell.showItemInFolder(wlog()); break;
@@ -1151,7 +1172,10 @@ function runCmd(id) {
 }
 function launchApp(id) {
   if (NAT) { NAT.launch(id); return; }
-  if (/^[A-Za-z]:\\/.test(id) && fs.existsSync(id)) { shell.openPath(id); return; }
+  // menu Start ma tez skroty do dokumentow i stron, nie tylko programy: te sprawdzamy jak zwykly plik
+  const full = expandKF(id); if (/^[A-Za-z]:\\/.test(full) && fs.existsSync(full) && (full === id || !/\.exe$/i.test(full))) { openFile(full); return; }
+  if (/^[a-z][a-z0-9+.-]+:\/\//i.test(id)) { openUri(id); return; }
+  lastOpen = { what: 'program', t: Date.now() };
   spawn('explorer.exe', ['shell:AppsFolder\\' + id], { detached: true, stdio: 'ignore' }).unref();
 }
 function activateWin(pid) {
@@ -1168,12 +1192,12 @@ function openItem(it, mode, q) {
       if (it.path && it.path.startsWith('shell:')) { spawn('explorer.exe', [it.path], { detached: true, stdio: 'ignore' }).unref(); break; }
       if (mode === 'reveal') shell.showItemInFolder(it.path);
       else if (mode === 'copy') clipboard.writeText(it.path);
-      else shell.openPath(it.path);
+      else openFile(it.path);
       break;
     case 'win': if (it.h) actWin(it.h); else activateWin(it.pid); break;
     case 'cmd': runCmd(it.id); break;
     case 'calc': clipboard.writeText(it.value); break;
-    case 'web': shell.openExternal(it.url); break;
+    case 'web': openUri(it.url); break;
   }
   if (!(it.type === 'cmd' && it.id === 'settings')) closePanel(true);
 }
@@ -1456,6 +1480,15 @@ async function readBattery() {
   if (W) { const b = Buffer.alloc(12); if (!W.power(b)) return null; const ac = b[0], fl = b[1], pct = b[2], s = b.readUInt32LE(4); if (ac > 1) return null; return { has: !(fl & 128), charging: ac === 1, pct: pct > 100 ? -1 : pct, mins: s === 0xffffffff ? 0 : Math.round(s / 60) }; }
   const s = await sysReq('status', 4000); return s && s.batt !== undefined ? { has: !!s.hasBatt, charging: !!s.charging, pct: s.batt, mins: s.mins > 0 ? Math.round(s.mins / 60) : 0 } : null;
 }
+// oszczedzanie energii: Windows przez prog w planie zasilania (saver.js), Linux przez power-profiles-daemon (plat-linux.js)
+let saver = null;
+function saverStart() {
+  if (!WIN) return;
+  try { const api = process.env.SYNDESK_SAVER !== undefined ? simApi(process.env.SYNDESK_SAVER) : W ? winApi(W.koffi, +os.release().split('.')[2] || 0) : null; if (api) { saver = new Saver({ api, file: path.join(DATA, 'energy.json'), log: dlog }); saver.begin(); setInterval(saverTick, 20000); } } catch (e) { saver = null; dlog('oszczedzanie: ' + e.message); }
+}
+function saverTick() { if (saver && !restored) try { saver.tick(); } catch (e) { dlog('oszczedzanie: ' + e.message); } }
+function withSaver(s) { if (!s || !saver) return s; try { return { ...s, saver: saver.view() }; } catch (e) { dlog('oszczedzanie: ' + e.message); return s; } }
+function saverSet(on) { if (!saver) return NAT ? sysReq('saver ' + (on ? 'on' : 'off'), 8000) : { ok: false }; try { return saver.set(on); } catch (e) { dlog('oszczedzanie: ' + e.message); return { ok: false }; } }
 async function pollBattery() {
   // bezczynnosc (film bez ruszania mysza) nie wylacza ostrzezen; blokada i uspienie na Linuksie i macOS tak
   if (battBusy || !battOn() || (!W && sleepy && sleepWhy !== 'idle')) return; battBusy = true;
@@ -1499,9 +1532,10 @@ function notifyChanged(old) {
   isleEnv(); battSync();
 }
 function isleStart() {
+  saverStart();
   try { const j = JSON.parse(fs.readFileSync(BATT_FILE, 'utf8')); battery = new NT.Battery(j.fired); battOpen = j.open && j.open.level ? j.open : null; } catch {}
   const it = () => { isleTick(); setTimeout(it, !isl.active ? 700 : isl.mode === 'hidden' ? 300 : 60); }; it(); setInterval(pollToasts, 3000); setInterval(pollBattery, BATT_SIM !== undefined ? 500 : W ? 20000 : 60000); setTimeout(pollBattery, BATT_SIM !== undefined ? 1500 : 8000);
-  for (const ev of ['on-ac', 'on-battery']) powerMonitor.on(ev, () => { pollBattery(); setTimeout(pollBattery, 1500); });
+  for (const ev of ['on-ac', 'on-battery']) powerMonitor.on(ev, () => { pollBattery(); setTimeout(() => { pollBattery(); saverTick(); }, 1500); });
 }
 function isleIpc() {
   const mine = e => isle && !isle.isDestroyed() && e.sender === isle.webContents;
@@ -1601,7 +1635,7 @@ function lockSoon() { if (!cfg.lockSync || !CAPS.lockWall) return; clearTimeout(
 /* ---------- IPC ---------- */
 // ustawienia systemu: strony "ms-settings:" tlumaczone na odpowiedniki w innych systemach
 const PANE = { 'network-wifi': 'wifi', bluetooth: 'bluetooth', sound: 'sound', notifications: 'notifications', powersleep: 'power', display: 'display', personalization: 'personalization' };
-function openPane(u) { if (!/^ms-settings:[a-z-]*$/.test(u)) return false; if (NAT) NAT.settings(PANE[u.slice(12)] || ''); else shell.openExternal(u); return true; }
+function openPane(u) { if (!/^ms-settings:[a-z-]*$/.test(u)) return false; if (NAT) NAT.settings(PANE[u.slice(12)] || ''); else openUri(u); return true; }
 function ipc() {
   ipcMain.on('plat', e => { e.returnValue = { id: PLAT, caps: CAPS, why: PLATFORM.WHY }; });
   ipcMain.handle('lock:apply', () => buildLock());
@@ -1687,7 +1721,7 @@ function ipc() {
     if (cfg.wallpaper === p) { const n = l[i + 1] || l[i - 1]; setCfg({ wallpaper: n ? n.path : '' }); }
     return listWalls();
   });
-  ipcMain.handle('wall:folder', () => { fs.mkdirSync(WALLS, { recursive: true }); shell.openPath(WALLS); });
+  ipcMain.handle('wall:folder', () => { fs.mkdirSync(WALLS, { recursive: true }); openFile(WALLS); });
   ipcMain.handle('weather', () => getWeather());
   ipcMain.handle('sys', () => sysinfo());
   // pulpit domyslny: stan zawsze czytany z rejestru, zmiana tylko z okna ustawien
@@ -1698,8 +1732,8 @@ function ipc() {
   ipcMain.handle('power:off', async e => { if (![panel, top].some(w => w && !w.isDestroyed() && e.sender === w.webContents)) return { ok: false }; const r = await power('shutdown'); closePanel(); closeTop(); return r; });
   // panel
   ipcMain.handle('search', (_e, q) => search(q, { en: cfg.lang === 'en', apps, cmds: cmds(), wins: wins.map(w => ({ n: w.title, f: fold(w.title + ' ' + PB.basename(w.exe || '')), pid: w.pid, h: w.h, exe: w.exe, p: '', sub: PB.basename(w.exe || '').replace(/\.(exe|app)$/i, '') })), index }, usage));
-  ipcMain.handle('sys:status', () => sysStatus());
-  ipcMain.handle('sys:cmd', (_e, c) => { if (/^(vol \d{1,3}|mute|bright \d{1,3}|radio (wifi|bluetooth) (on|off))$/.test(c)) return sysReq(c, 8000); });
+  ipcMain.handle('sys:status', async () => withSaver(await sysStatus()));
+  ipcMain.handle('sys:cmd', (_e, c) => { const m = /^saver (on|off)$/.exec(c); if (m) return saverSet(m[1] === 'on'); if (/^(vol \d{1,3}|mute|bright \d{1,3}|radio (wifi|bluetooth) (on|off))$/.test(c)) return sysReq(c, 8000); });
   ipcMain.handle('markets', (_e, ids) => markets(ids));
   ipcMain.handle('mk:hist', (_e, id, rng) => mkHist(String(id), String(rng)));
   ipcMain.handle('mk:cat', () => MK_CAT.map(m => ({ id: m.id, n: m.n })));
@@ -1736,7 +1770,7 @@ function ipc() {
   ipcMain.handle('top:close', () => closeTop());
   ipcMain.handle('win:close', (_e, h) => winClose(Number(h)));
   ipcMain.handle('win:act', (_e, h) => { closePanel(true); closeTop(true); actWin(h); });
-  ipcMain.handle('open:path', (_e, p) => { if (NAT && p === NAT.trash) NAT.openTrash(); else if (typeof p === 'string' && p.startsWith('shell:')) spawn('explorer.exe', [p], { detached: true, stdio: 'ignore' }).unref(); else if (typeof p === 'string') shell.openPath(p === '%DL%' ? DIRS.downloads : p); closePanel(); closeTop(); });
+  ipcMain.handle('open:path', (_e, p) => { if (NAT && p === NAT.trash) NAT.openTrash(); else if (typeof p === 'string' && p.startsWith('shell:')) spawn('explorer.exe', [p], { detached: true, stdio: 'ignore' }).unref(); else if (typeof p === 'string') openFile(p === '%DL%' ? DIRS.downloads : p); closePanel(); closeTop(); });
   ipcMain.handle('open:settings-uri', (_e, u) => { if (openPane(u)) closeTop(); });
   ipcMain.handle('open', (_e, it, mode, q) => openItem(it, mode, q));
   ipcMain.handle('wins', async () => { await refreshWins(); return (await homeData()).wins; });
@@ -1837,6 +1871,7 @@ function restoreWindows(ending) {
   stopMedia(); stopSysd();
   if (!boot) stopTaskbarDaemon();
   dlog('oddane po ' + (Date.now() - q0) + ' ms');
+  if (saver) try { saver.end(ending); } catch (e) { dlog('oszczedzanie: ' + e.message); }
   if (NAT) return;
   if (cfg.cursor && cfg.cursor !== 'win') applyCursor('win', true);
   if (!boot) try { execFileSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', PS('attach.ps1'), '-Icons', 'show'], { timeout: 8000, windowsHide: true }); } catch {}

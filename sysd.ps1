@@ -76,6 +76,15 @@ public static class Win {
   [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int cx, int cy, uint f);
   [DllImport("user32.dll")] static extern int SetWindowLong(IntPtr h, int i, int v);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindow(string c, string t);
+  [StructLayout(LayoutKind.Sequential)] public struct RC { public int l, t, r, b; }
+  [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RC r);
+  static bool Flat(IntPtr h) { RC r; return GetWindowRect(h, out r) && !IsIconic(h) && (r.r - r.l < 1 || r.b - r.t < 1); }
+  // okno 0x0 (np. zaslepka OpenWith.exe) nic nie pokazuje: liczy sie prawdziwe okno, ktorego jest wlascicielem, jesli takie ma
+  static IntPtr Owned(IntPtr own) {
+    IntPtr res = IntPtr.Zero;
+    EnumWindows(delegate(IntPtr h, IntPtr l) { int ck; if (GetWindow(h, 4) != own || !IsWindowVisible(h) || Flat(h)) return true; DwmGetWindowAttribute(h, 14, out ck, 4); if (ck != 0) return true; res = h; return false; }, IntPtr.Zero);
+    return res;
+  }
   public static List<string> List() {
     List<string> r = new List<string>();
     EnumWindows(delegate(IntPtr h, IntPtr l) {
@@ -87,6 +96,7 @@ public static class Win {
       if (GetWindow(h, 4) != IntPtr.Zero && !app) return true;
       StringBuilder t = new StringBuilder(256); GetWindowText(h, t, 256);
       if (t.Length == 0) return true;
+      if (Flat(h)) { h = Owned(h); if (h == IntPtr.Zero) return true; StringBuilder o = new StringBuilder(256); GetWindowText(h, o, 256); if (o.Length > 0) t = o; }
       StringBuilder c = new StringBuilder(64); GetClassName(h, c, 64);
       uint pid; GetWindowThreadProcessId(h, out pid);
       r.Add(h.ToInt64() + "|" + pid + "|" + c + "|" + t);

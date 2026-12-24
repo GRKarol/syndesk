@@ -182,4 +182,6 @@ Jeśli zmieniałeś lub zmieniałaś kursor w SynDesku, przed odinstalowaniem wy
 | Brak pogody lub kursów | Potrzebują internetu. Sprawdź też nazwę miasta. |
 | Zegar nie chowa się za obrazem | Kliknij **Ustaw zegar** w ustawieniach, w sekcji **System**. Jeśli zobaczysz „Brak dobrego miejsca”, ta tapeta albo ten styl zegara się nie nadaje. Najlepiej działa „Wielki”. |
 | Komputer jest wolny | Ustaw **Wydajność** na **Lekka**. |
+| Chcę oszczędzać baterię | Otwórz górny pasek, kliknij baterię i włącz **Oszczędzanie energii**. Wyłączenie oddaje poprzednie ustawienie systemu. Na Windows, gdy ładowarka jest podłączona, tryb może ruszyć dopiero po jej odłączeniu. Gdy przełącznika nie ma, komputer nie ma baterii albo system tego nie udostępnia. |
+| Windows pyta „Wybierz aplikację” | Otwarto plik albo adres, do którego nie ma programu. W pliku `%APPDATA%\SynDesk\okna.log` jest linia `okno "Wybierz aplikacje"` z informacją, co je wywołało. |
 | Funkcja jest wyszarzona | Ten system jej nie ma. Powód jest napisany obok. |

@@ -92,4 +92,6 @@ npm run dist:mac              dmg i zip (tylko na macOS)
 
 `.github/workflows/build.yml` buduje i sprawdza Windows x64, Linux x64 i macOS arm64. Startuje ręcznie albo po tagu `v*`, bo w prywatnym repo minuta Windows liczy się podwójnie, a macOS dziesięciokrotnie.
 
+`SYNDESK_SAVER="ac=1,pct=40,dc=30"` podstawia atrapę oszczędzania energii (`saver.js`). `assoc.js` sprawdza, czy Windows ma program do pliku, zanim go otworzymy.
+
 Kod systemu: `main.js` i pliki `.ps1` (Windows), `plat-linux.js` + `x11.js`, `plat-mac.js`. Co gdzie jest dostępne, mówi `plat.js`.

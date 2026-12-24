@@ -5,8 +5,12 @@ module.exports = function (koffi) {
   const attr = f(d, 'int32', 'DwmGetWindowAttribute', [H, 'uint32', 'void *', 'uint32']), open = f(k, H, 'OpenProcess', ['uint32', 'bool', 'uint32']), close = f(k, 'bool', 'CloseHandle', [H]), img = f(k, 'bool', 'QueryFullProcessImageNameW', [H, 'uint32', 'void *', 'void *']), post = f(u, 'bool', 'PostMessageW', [H, 'uint32', 'uintptr', 'intptr']);
   const b4 = Buffer.alloc(4), buf = Buffer.alloc(1024), str = n => buf.toString('utf16le', 0, n * 2); let cache = new Map();
   function exeOf(pid) { const h = open(0x1000, false, pid); if (!h) return ''; try { b4.writeUInt32LE(512); return img(h, 0, buf, b4) ? str(b4.readUInt32LE()) : ''; } finally { close(h); } }
+  // Okno 0x0 z flaga "widoczne": nic nie pokazuje. Bywa zaslepka (OpenWith.exe), a bywa wlascicielem prawdziwego okna (starsze programy), wtedy liczy sie tamto.
+  function owned(own) { const seen = new Set(); let h = topW(0); for (let i = 0; h && i < 3000 && !seen.has(h); i++, h = get(h, 2)) { seen.add(h); if (get(h, 4) === own && vis(h) && !cloak(h) && !flat(h)) return h; } return 0; }
+  const flat = h => { const r = rc(h); return !!r && !iconic(h) && (r.r - r.l < 1 || r.b - r.t < 1); };
+  let odd = [];
   function list() {
-    const out = [], seen = new Set(), next = new Map(); let h = topW(0);
+    const out = [], seen = new Set(), next = new Map(); odd = []; let h = topW(0);
     for (let i = 0; h && i < 3000 && !seen.has(h); i++, h = get(h, 2)) {
       seen.add(h); if (!vis(h)) continue; b4.writeInt32LE(0); attr(h, 14, b4, 4); if (b4.readInt32LE()) continue;
       const ex = gl(h, -20), tool = ex & 0x80, app = ex & 0x40000; if (tool && !app) continue; if (get(h, 4) && !app) continue;
@@ -15,9 +19,10 @@ module.exports = function (koffi) {
       if (/^(Progman|WorkerW|Shell_TrayWnd|Shell_SecondaryTrayWnd|XamlExplorerHostIslandWindow|Windows\.UI\.Core\.CoreWindow)$/.test(c)) continue;
       // numer procesu bywa uzyty ponownie, wiec sciezka jest pamietana tylko dopoki proces ma okna
       let exe = ''; if (c !== 'ApplicationFrameWindow') { exe = cache.has(pid) ? cache.get(pid) : exeOf(pid); next.set(pid, exe); }
+      if (flat(h)) { const o = owned(h); odd.push({ h, pid, cls: c, exe }); if (!o) continue; const m = text(o, buf, 256), t = m ? str(m) : title; out.push({ h: o, pid, cls: str(cls(o, buf, 64)), title: t, exe }); continue; }
       out.push({ h, pid, cls: c, title, exe });
     }
-    cache = next; return out;
+    cache = next; const uniq = new Set(); return out.filter(w => !uniq.has(w.h) && uniq.add(w.h));   // okno z wlasnym przyciskiem mogloby wejsc drugi raz przez wlasciciela
   }
   // okna od gory do dolu razem z polozeniem (piksele ekranu): do szkla, wiec bez wlasnych, zwinietych i przepuszczajacych klikniecia nakladek
   const rectOf = f(u, 'bool', 'GetWindowRect', [H, 'void *']), iconic = f(u, 'bool', 'IsIconic', [H]), zoomed = f(u, 'bool', 'IsZoomed', [H]), isWin = f(u, 'bool', 'IsWindow', [H]), hung = f(u, 'bool', 'IsHungAppWindow', [H]), b16 = Buffer.alloc(16);
@@ -32,6 +37,17 @@ module.exports = function (koffi) {
     return out;
   }
   const probe = h => { h = Number(h); if (!isWin(h)) return { alive: false }; const r = rc(h) || {}; return { alive: true, vis: vis(h), iconic: iconic(h), zoomed: zoomed(h), hung: hung(h), cloaked: cloak(h), cls: str(cls(h, buf, 64)), rect: [r.l, r.t, r.r, r.b].join(), ex: (gl(h, -20) >>> 0).toString(16) }; };
+  // kto uruchomil proces i z jaka linia polecen (do dziennika). Klasa 0 = rodzic, klasa 60 = linia polecen
+  let nq = null;
+  function who(pid) {
+    const r = { cmd: '', ppid: 0, parent: '' }, h = open(0x1000, false, pid); if (!h) return r;
+    try {
+      if (!nq) nq = f(koffi.load('ntdll.dll'), 'int32', 'NtQueryInformationProcess', [H, 'int', 'void *', 'uint32', 'void *']);
+      const b = Buffer.alloc(48), l = Buffer.alloc(66000), n = Buffer.alloc(4); if (!nq(h, 0, b, 48, n)) r.ppid = Number(b.readBigUInt64LE(40));
+      if (!nq(h, 60, l, l.length, n)) r.cmd = l.toString('utf16le', 16, 16 + l.readUInt16LE(0));
+    } finally { close(h); }
+    if (r.ppid) r.parent = exeOf(r.ppid); return r;
+  }
   // laczny czas procesora programu o danej nazwie pliku (sekundy) i liczba jego procesow
   const kall = f(k, 'bool', 'K32EnumProcesses', ['void *', 'uint32', 'void *']), ptimes = f(k, 'bool', 'GetProcessTimes', [H, 'void *', 'void *', 'void *', 'void *']), big = Buffer.alloc(16384), ft = [0, 1, 2, 3].map(() => Buffer.alloc(8)); let names = new Map();
   function cpuOf(file) {
@@ -53,5 +69,5 @@ module.exports = function (koffi) {
     }
     return res.filter(r => !/^UEME_|SynDesk|electron|powershell|cmd\.exe|conhost|uninstall|setup|update|installer|msiexec|rundll32|Microsoft\.Windows\.(Explorer|Search)/i.test(r.n)).sort((a, b) => b.t - a.t).slice(0, 80);
   }
-  return { list, stack, probe, isWin: h => isWin(Number(h)), hung: h => hung(Number(h)), cpuOf, recents, close: h => post(Number(h), 0x10, 0, 0) };
+  return { list, odd: () => odd, who, stack, probe, isWin: h => isWin(Number(h)), hung: h => hung(Number(h)), cpuOf, recents, close: h => post(Number(h), 0x10, 0, 0) };
 };

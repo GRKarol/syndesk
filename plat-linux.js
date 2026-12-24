@@ -81,9 +81,15 @@ module.exports = function linux({ fold, lang, log, ourPids }) {
   }
   const light = () => { try { const n = fs.readdirSync(BL)[0]; return n ? { n, cur: +rd(path.join(BL, n, 'brightness')), max: +rd(path.join(BL, n, 'max_brightness')) || 1 } : null; } catch { return null; } };
   async function status() {
-    const [a, nw, nd, bt] = await Promise.all([audio(), bin('nmcli') ? sh('nmcli', ['radio', 'wifi']) : null, bin('nmcli') ? sh('nmcli', ['-t', '-f', 'TYPE,STATE', 'device']) : null, bin('bluetoothctl') ? sh('bluetoothctl', ['show'], 1500) : null]);
+    const b = battery(), [a, sv, nw, nd, bt] = await Promise.all([audio(), saver(b.hasBatt), bin('nmcli') ? sh('nmcli', ['radio', 'wifi']) : null, bin('nmcli') ? sh('nmcli', ['-t', '-f', 'TYPE,STATE', 'device']) : null, bin('bluetoothctl') ? sh('bluetoothctl', ['show'], 1500) : null]);
     const dev = String(nd || '').split('\n'), l = light();
-    return { ...a, bright: l ? Math.round(l.cur / l.max * 100) : -1, ...battery(), wifiOk: dev.some(d => d.startsWith('wifi:')), wifi: /enabled/.test(nw || '') ? 'On' : 'Off', wifiConn: dev.includes('wifi:connected'), eth: dev.includes('ethernet:connected'), btOk: /Controller/.test(bt || ''), bt: /Powered: yes/.test(bt || '') ? 'On' : 'Off' };
+    return { ...a, bright: l ? Math.round(l.cur / l.max * 100) : -1, ...b, saver: sv, wifiOk: dev.some(d => d.startsWith('wifi:')), wifi: /enabled/.test(nw || '') ? 'On' : 'Off', wifiConn: dev.includes('wifi:connected'), eth: dev.includes('ethernet:connected'), btOk: /Controller/.test(bt || ''), bt: /Powered: yes/.test(bt || '') ? 'On' : 'Off' };
+  }
+  // oszczedzanie energii: power-profiles-daemon przelacza profil bez hasla. Gdy go nie ma, przelacznika tez nie ma
+  let profs = null, profWas = 'balanced';
+  async function saver(has) {
+    if (!has || !bin('powerprofilesctl')) return null; if (profs === null) profs = /^\s*\*?\s*power-saver:/m.test(await sh('powerprofilesctl', ['list']) || ''); if (!profs) return null;
+    const p = String(await sh('powerprofilesctl', ['get']) || '').trim(); if (p && p !== 'power-saver') profWas = p; return { on: p === 'power-saver', note: '' };
   }
   const exeOf = pid => { try { return fs.readlinkSync(`/proc/${pid}/exe`).replace(/ \(deleted\)$/, ''); } catch { return ''; } };
   async function req(cmd) {
@@ -93,6 +99,7 @@ module.exports = function linux({ fold, lang, log, ourPids }) {
       case 'vol': await audio(Math.max(0, Math.min(100, +a[1] || 0))); return { ok: true };
       case 'mute': await audio('mute'); return { ok: true };
       case 'bright': { const l = light(); if (!l) return { ok: false }; const v = Math.max(1, Math.round(l.max * Math.min(100, +a[1]) / 100)); if (bin('brightnessctl')) await sh('brightnessctl', ['set', String(v)]); else await sh('busctl', ['call', 'org.freedesktop.login1', '/org/freedesktop/login1/session/auto', 'org.freedesktop.login1.Session', 'SetBrightness', 'ssu', 'backlight', l.n, String(v)]); return { ok: true }; }
+      case 'saver': return { ok: await sh('powerprofilesctl', ['set', a[1] === 'on' ? 'power-saver' : profWas]) !== null };
       case 'radio': return { status: (a[1] === 'wifi' ? await sh('nmcli', ['radio', 'wifi', a[2]], 8000) : await sh('bluetoothctl', ['power', a[2]], 8000)) === null ? 'Denied' : 'Allowed' };
       case 'wins': { const c = x(); return c ? c.list().map(w => ({ ...w, exe: exeOf(w.pid) })) : []; }
       case 'act': { const c = x(); if (c) c.activate(+a[1]); return { ok: !!c }; }

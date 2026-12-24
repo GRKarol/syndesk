@@ -193,7 +193,7 @@ let panelOpen = false, panelLock = 0, edgeArmed = true, tbDaemon = null;
 let usage = {};
 let apps = [], wins = [];
 const index = new Index();
-let lnkMap = new Map(), urlMap = new Map(), lnkAll = new Map(), lnkOk = false;
+let lnkMap = new Map(), urlMap = new Map(), lnkAll = new Map(), lnkOk = false, dead = new Set();
 let idxCount = 0, idxDone = false;
 
 /* ---------- config ---------- */
@@ -1168,7 +1168,7 @@ function runCmd(id) {
     case 'winsettings': if (NAT) { NAT.settings(''); break; } openUri('ms-settings:'); break;
     case 'recycle': if (NAT) { NAT.openTrash(); break; } spawn('explorer.exe', ['shell:RecycleBinFolder'], { detached: true, stdio: 'ignore' }).unref(); break;
     case 'reindex': startIndex(); break;
-    case 'windiag': winDump('stan na zyczenie'); if (fs.existsSync(wlog())) shell.showItemInFolder(wlog()); break;
+    case 'windiag': winDump('stan na zyczenie'); if (fs.existsSync(wlog())) shell.showItemInFolder(wlog()); iconReport(); break;
     case 'keys': openHelp(); break;
   }
 }
@@ -1220,6 +1220,54 @@ function scanLnks() {
   const map = new Map(), um = new Map(), all = new Map(), put = (m, n, f) => { const k = fold(n); m.set(k, f); all.set(k, [...(all.get(k) || []), f]); };
   const walk = (d, depth) => { try { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const f = path.join(d, e.name); if (e.isDirectory() && depth < 3) walk(f, depth + 1); else if (/\.lnk$/i.test(e.name)) put(map, e.name.replace(/\.lnk$/i, ''), f); else if (/\.url$/i.test(e.name)) put(um, e.name.replace(/\.url$/i, ''), f); } } catch {} };
   roots.forEach(r => walk(r, 0)); lnkMap = map; urlMap = um; lnkAll = all; lnkOk = true; icoBad.clear();
+  findDead();
+}
+/* martwe skroty (celu nie ma na dysku) znikaja z A-Z i szukania. Plikow nie ruszam; przy kazdej watpliwosci program zostaje */
+const ICS = require('./iconsrc'), deadKey = a => a.appId + '\n' + a.n, liveApps = () => dead.size ? apps.filter(a => !dead.has(deadKey(a))) : apps;
+let drives = null;
+function fixedDrives() {
+  if (drives) return drives; const sys = String(process.env.SystemDrive || 'C:').toLowerCase();
+  try { const type = require('koffi').load('kernel32.dll').func('uint32_t __stdcall GetDriveTypeW(str16 root)'); return drives = [...'cdefghijklmnopqrstuvwxyz'].filter(l => type(l + ':\\') === 3).map(l => l + ':'); } catch { return drives = [sys]; }
+}
+const deadIo = () => ({ fixed: fixedDrives(), stat: fs.statSync, env: process.env });
+function lnkInfo(f) {
+  try { const l = shell.readShortcutLink(f), b = Buffer.alloc(24), fd = fs.openSync(f, 'r'); try { fs.readSync(fd, b, 0, 24, 0); } finally { fs.closeSync(fd); } return { target: l.target, args: l.args, advertised: ICS.advertised(b) }; } catch { return null; }
+}
+function findDead() {
+  if (!WIN) return; const io = deadIo(), out = new Set();
+  for (const a of apps) try { const links = (lnkAll.get(fold(a.n)) || []).filter(f => /\.lnk$/i.test(f)).map(lnkInfo); if (ICS.isDead(expandKF(a.appId), links, io)) out.add(deadKey(a)); } catch {}
+  if (out.size !== dead.size) dlog('martwe skroty ukryte: ' + out.size); dead = out;
+}
+/* rejestr: lista "Odinstaluj programy" i ikona domyslnej przegladarki. Tylko odczyt, najwyzej raz na 10 minut */
+let regJob = null, regAt = 0;
+function regInfo() {
+  if (!WIN) return Promise.resolve({ apps: [], browser: '' }); if (regJob && Date.now() - regAt < 600000) return regJob; regAt = Date.now();
+  const cmd = [
+    "[Console]::OutputEncoding=[Text.Encoding]::UTF8; $ErrorActionPreference='SilentlyContinue'",
+    "$u='Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*'",
+    "$a=@(Get-ItemProperty ('HKLM:\\'+$u),('HKCU:\\'+$u),'HKLM:\\Software\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*' | Where-Object { $_.DisplayName -and $_.DisplayIcon } | Select-Object DisplayName,DisplayIcon,InstallLocation)",
+    "$p=(Get-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\Shell\\Associations\\UrlAssociations\\https\\UserChoice').ProgId",
+    "$b=''; if($p){$b=(Get-ItemProperty ('Registry::HKEY_CLASSES_ROOT\\'+$p+'\\DefaultIcon')).'(default)'}",
+    "@{apps=$a;browser=$b} | ConvertTo-Json -Compress -Depth 3"].join('; ');
+  return regJob = new Promise(res => execFile('powershell.exe', ['-NoProfile', '-EncodedCommand', Buffer.from(cmd, 'utf16le').toString('base64')], { timeout: 30000, windowsHide: true, maxBuffer: 10 * 1024 * 1024 }, (e, out) => {
+    try { const j = JSON.parse(out); res({ apps: [].concat(j.apps || []), browser: j.browser || '' }); } catch { regAt = 0; res({ apps: [], browser: '' }); }
+  }));
+}
+/* plik ikony.txt: co nie ma wlasnej ikony i dlaczego, do wyslania autorowi. Nazwa uzytkownika w sciezkach jest zakryta */
+let reportJob = null;
+function iconReport() {
+  return reportJob || (reportJob = (async () => {
+    await (freshApps(0)); if (WIN) scanLnks(); const home = os.homedir(), rows = [], hidden = [];
+    const where = a => { const l = (lnkAll.get(fold(a.n)) || [])[0]; return PKG.shortPath(l || expandKF(a.appId), home); };
+    for (const a of apps) {
+      if (dead.has(deadKey(a))) { const t = (lnkAll.get(fold(a.n)) || []).map(lnkInfo).find(x => x && x.target); hidden.push({ name: a.n, where: where(a), what: 'ukryty', why: 'brak ' + PKG.shortPath((t && t.target) || expandKF(a.appId), home) }); continue; }
+      const it = { type: 'app', name: a.n, appId: a.appId }; let r;
+      try { r = NAT ? { url: await NAT.icon(it), why: ['system nie ma ikony'] } : await winIcon(it, true); } catch (e) { r = { url: '', why: [String(e.message).slice(0, 80)] }; }
+      if (!r.url || r.sub) rows.push({ name: a.n, where: where(a), what: r.url ? 'ikona zastepcza: ' + r.sub : 'znak zastepczy', why: r.why.join(', ') || 'brak zrodla' });
+    }
+    const f = path.join(DATA, 'ikony.txt'); fs.mkdirSync(DATA, { recursive: true });
+    fs.writeFileSync(f, '\uFEFF' + ICS.report(require('./package.json').version, rows, hidden, apps.length, new Date().toLocaleString('sv'))); shell.showItemInFolder(f); return f;
+  })().catch(e => { dlog('raport ikon: ' + e.message); return ''; }).finally(() => { reportJob = null; }));
 }
 /* Nowy program widac bez restartu. Windows sam zglasza zmiane w folderach menu Start i nowy pakiet ze Sklepu, wiec w spoczynku nic nie pracuje.
    Zapas, gdyby zgloszenie przepadlo: otwarcie panelu albo listy A-Z, gdy lista ma ponad 10 minut. */
@@ -1245,8 +1293,8 @@ function listLoad() { try { const j = JSON.parse(fs.readFileSync(LISTS, 'utf8'))
 async function recentApps() {
   if (Date.now() - recentsCache.t < 45000 && recentsCache.v.length) return recentsCache.v;
   let raw = []; try { raw = await sysReq('recents', 6000); } catch {}
-  const byId = new Map(apps.map(a => [a.appId.toLowerCase(), a]));
-  const byName = new Map(apps.map(a => [fold(a.n), a]));
+  const byId = new Map(liveApps().map(a => [a.appId.toLowerCase(), a]));
+  const byName = new Map(liveApps().map(a => [fold(a.n), a]));
   const out = new Map();
   const put = (it, t) => { const k = fold(it.name); const prev = out.get(k); if (!prev || t > prev.t) out.set(k, { ...it, t }); };
   for (const r of Array.isArray(raw) ? raw : []) {
@@ -1319,7 +1367,7 @@ async function sysIcon(dir) {
   return sysIco[dir] = (b && imgUrl(nativeImage.createFromBuffer(b))) || await shellAsk(dir ? DATA : blank(''));
 }
 async function winIcon(it, again) {
-  const why = [], ok = (n, u) => { const g = u === 'domyslna'; if (u && !g) return u; why.push(n + (g ? ': domyslna' : ': brak')); return ''; };
+  let sub = ''; const why = [], ok = (n, u) => { const g = u === 'domyslna'; if (u && !g) return u; why.push(n + (g ? ': domyslna' : ': brak')); return ''; };
   const file = async (f, idx = 0) => { if (/\.ico$/i.test(f)) { let i = nativeImage.createFromPath(f); if (i.isEmpty()) { const b = icoPng(f); if (b) i = nativeImage.createFromBuffer(b); } return imgUrl(i); }
     // ikona wprost z pliku, bo getFileIcon czesci programow daje domyslna. Zasob sieciowy moglby zatrzymac program, wiec tam pyta Windows
     if (/\.(exe|dll|scr|cpl|icl)$|[\\/][^\\/.]+$/i.test(f) && !/^\\\\/.test(f)) { const b = PE.iconOf(f, idx), u = b ? imgUrl(nativeImage.createFromBuffer(b)) : ''; if (u) return u; if (idx) return ''; }
@@ -1338,9 +1386,15 @@ async function winIcon(it, again) {
     if (abs && !/\.exe$/i.test(full) && !viaL.length) { const u = await T('menu Start', () => shellIcon('shell:AppsFolder\\' + a.appId, again)); if (u) return u; }
     const p = [...new Set([...viaL, abs && fs.existsSync(full) ? full : '', a.path && !isL(a.path) && !a.path.startsWith('shell:') ? a.path : ''])].filter(Boolean); if (abs && !fs.existsSync(full)) why.push('pliku programu nie ma');
     for (const x of p) { const u = await T(isL(x) ? 'skrot' : 'plik', () => any(x)); if (u) return u; }
-    return a.appId ? T('menu Start', () => shellIcon('shell:AppsFolder\\' + a.appId, again)) : '';
+    if (a.appId) { const u = await T('menu Start', () => shellIcon('shell:AppsFolder\\' + a.appId, again)); if (u) return u; }
+    // zapas: lista "Odinstaluj programy", pliki obok programu, a dla adresow ikona domyslnej przegladarki
+    const reg = await regInfo(), targets = [...new Set([abs ? full : '', ...p.filter(x => /\.lnk$/i.test(x)).map(x => ICS.envOf((link(x) || {}).target, process.env))])].filter(x => /^[a-z]:\\/i.test(x));
+    const extra = [...ICS.uninstallRefs(reg.apps, a.name, targets, process.env).map(r => ({ ...r, by: 'lista odinstalowywania' })), ...targets.flatMap(t => ICS.folderRefs(t, a.name, d => fs.readdirSync(d))).map(r => ({ ...r, by: 'plik obok programu' }))];
+    const web = ICS.webUrl(a.appId) || p.some(x => /\.url$/i.test(x) && ICS.webUrl((/^URL=(.+)$/mi.exec(text(x)) || [])[1])), br = web && ICS.iconRef(reg.browser, process.env); if (br) extra.unshift({ ...br, by: 'przegladarka' });
+    for (const x of extra.slice(0, 8)) { if (!fs.existsSync(x.file)) continue; const u = await T(x.by, () => file(x.file, x.idx)); if (u) { sub = x.by; return u; } }
+    return '';
   };
-  if (it.type === 'app') return { url: await start(it), why };
+  if (it.type === 'app') { const url = await start(it); return { url, why, sub }; }
   if (it.type === 'win') {
     const n = fold(PB.basename(it.exe || '').replace(/\.exe$/i, '')), byN = q => q && apps.find(x => fold(x.n) === q), a = (it.aid && apps.find(x => x.appId.toLowerCase() === it.aid.toLowerCase())) || (it.exe && apps.find(x => expandKF(x.appId).toLowerCase() === it.exe.toLowerCase())) || byN(n) || (!it.exe && byN(fold(it.title || it.name || '')));
     let u = ''; if (it.aid || PKG.pkgOf(it.exe)) u = await T('pakiet', () => pack(it.aid, it.exe));
@@ -1774,6 +1828,7 @@ function ipc() {
   ipcMain.handle('keys:reset', () => { recordKeys(false); setCfg({ keys: { ...HK.DEFAULTS } }); });
   ipcMain.handle('help:open', () => openHelp());
   ipcMain.handle('win:closeme', e => { const w = BrowserWindow.fromWebContents(e.sender); if (w && (w === helpWin || w === setupWin)) w.close(); });
+  ipcMain.handle('icon:report', () => iconReport());
   ipcMain.handle('icon:pick', (_e, from) => pickIcon(from));
   ipcMain.handle('icon:file', (_e, n) => iconFile(n));
   ipcMain.handle('icon:step', (_e, steps) => { const a = stepApp(String(steps || '')); return a ? { type: 'app', key: 'app:' + a.appId, name: a.n, appId: a.appId } : null; });
@@ -1829,7 +1884,7 @@ function ipc() {
   ipcMain.handle('app:quit', e => { if (settings && !settings.isDestroyed() && e.sender === settings.webContents) userQuit(); });
   ipcMain.handle('power:off', async (e, restart) => { if (![panel, top].some(w => w && !w.isDestroyed() && e.sender === w.webContents)) return { ok: false }; const r = await power(restart ? 'restart' : 'shutdown'); closePanel(); closeTop(); return r; });
   // panel
-  ipcMain.handle('search', (_e, q) => search(q, { en: cfg.lang === 'en', apps, cmds: cmds(), wins: wins.map(w => ({ n: w.title, f: fold(w.title + ' ' + PB.basename(w.exe || '')), pid: w.pid, h: w.h, exe: w.exe, p: '', sub: PB.basename(w.exe || '').replace(/\.(exe|app)$/i, ''), aid: w.aid, cls: w.cls })), index }, usage));
+  ipcMain.handle('search', (_e, q) => search(q, { en: cfg.lang === 'en', apps: liveApps(), cmds: cmds(), wins: wins.map(w => ({ n: w.title, f: fold(w.title + ' ' + PB.basename(w.exe || '')), pid: w.pid, h: w.h, exe: w.exe, p: '', sub: PB.basename(w.exe || '').replace(/\.(exe|app)$/i, ''), aid: w.aid, cls: w.cls })), index }, usage));
   ipcMain.handle('sys:status', async () => withSaver(await sysStatus()));
   ipcMain.handle('sys:cmd', (_e, c) => { const m = /^saver (on|off)$/.exec(c); if (m) return saverSet(m[1] === 'on'); if (/^(vol \d{1,3}|mute|bright \d{1,3}|radio (wifi|bluetooth) (on|off))$/.test(c)) return sysReq(c, 8000); });
   ipcMain.handle('markets', (_e, ids) => markets(ids));
@@ -1851,7 +1906,7 @@ function ipc() {
     if (r.canceled || !r.filePaths.length) return { n: 0 };
     closePanel(true); const x = await phonePs(['share', r.filePaths[0]], 20000); return { n: x && x.ok ? 1 : 0 };
   });
-  ipcMain.handle('apps:all', async () => (freshApps(), await Promise.race([appsP, new Promise(r => setTimeout(r, 12000))]), apps).map(a => ({ type: 'app', key: 'app:' + a.appId, name: a.n, appId: a.appId })).sort((x, y) => x.name.localeCompare(y.name, 'pl')));
+  ipcMain.handle('apps:all', async () => (freshApps(), await Promise.race([appsP, new Promise(r => setTimeout(r, 12000))]), liveApps()).map(a => ({ type: 'app', key: 'app:' + a.appId, name: a.n, appId: a.appId })).sort((x, y) => x.name.localeCompare(y.name, 'pl')));
   ipcMain.handle('panel:open', (_e, add) => { openPanel(); if (add) setTimeout(() => panel && !panel.isDestroyed() && panel.webContents.send('panel', 'add'), 200); });
   ipcMain.handle('tray', () => trayApps());
   ipcMain.handle('claude:open', () => { closePanel(true); closeTop(true); openClaude(); });

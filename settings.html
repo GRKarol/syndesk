@@ -158,6 +158,7 @@
 <div class="row"><div>Ukryj pasek zadań Windows<small>Znika całkiem. Zastępuje go pasek boczny po lewej. Wraca po wyłączeniu SynDesk</small></div><label class="sw"><input type="checkbox" id="hideTaskbar"><i></i></label></div>
 <div class="row"><div>Pasek boczny wysuwa się po najechaniu na lewą krawędź<small>Wyłącz, jeśli ma się otwierać tylko skrótem klawiszowym</small></div><label class="sw"><input type="checkbox" id="edgeOpen"><i></i></label></div>
 <div class="row"><div>Ukryj ikony pulpitu<small>Wracają po wyłączeniu SynDesk lub zamknięciu</small></div><label class="sw"><input type="checkbox" id="hideIcons"><i></i></label></div>
+<div class="row"><div>Programy bez ikon<small id="icoTxt">Zapisuje plik z listą i powodami. Plik można wysłać autorowi, nazwa użytkownika jest w nim zakryta.</small></div><button class="g" id="icoRep">Zapisz listę</button></div>
 <div class="row"><div>Indeks plików<small id="idxs">—</small></div><button class="g" id="reidx">Odśwież</button></div>
 <div class="row"><div>Ekran blokady w stylu szkła<small>Zmienia tylko tło ekranu blokady. Zegar i logowanie zostają systemowe. Aktualizuje się przy zmianie tapety.</small></div><label class="sw"><input type="checkbox" id="lockSync"><i></i></label></div>
 <div class="row"><div>Tapeta ekranu blokady<small id="lockWs">Ta sama co pulpit</small></div><div style="display:flex;gap:8px;align-items:center"><div id="lockPrev" style="width:96px;height:54px;border-radius:8px;background:#222 center/cover;border:1px solid #fff2"></div><button class="g" id="lockPick">Wybierz</button><button class="g" id="lockSame">Jak pulpit</button></div></div>
@@ -349,6 +350,7 @@ function buildNav() { const h = [...document.querySelectorAll('h2')]; $('nav').i
   $('hideIcons').onchange = e => api.setCfg({ hideIcons: e.target.checked });
   $('hideTaskbar').onchange = e => api.setCfg({ hideTaskbar: e.target.checked });
   $('edgeOpen').onchange = e => api.setCfg({ edgeOpen: e.target.checked });
+  $('icoRep').onclick = async () => { const b = $('icoRep'); b.disabled = true; b.textContent = L2('Sprawdzam…', 'Checking…'); const f = await api.iconReport(); b.disabled = false; b.textContent = L2('Zapisz listę', 'Save the list'); $('icoTxt').textContent = f ? L2('Zapisane: ', 'Saved: ') + f : L2('Nie udało się zapisać', 'Could not save'); };
   $('reidx').onclick = () => api.reindex();
   const showIdx = s => $('idxs').textContent = s.done ? 'zaindeksowano ' + s.n.toLocaleString('pl-PL') + ' plików' : 'indeksuję… ' + s.n.toLocaleString('pl-PL');
   api.idxStatus().then(showIdx); setInterval(() => api.idxStatus().then(showIdx), 2000);

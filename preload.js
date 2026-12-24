@@ -23,6 +23,7 @@ contextBridge.exposeInMainWorld('api', {
   wallFolder: () => ipcRenderer.invoke('wall:folder'),
   weather: c => ipcRenderer.invoke('weather', c),
   updateInfo: () => ipcRenderer.invoke('update:info'), updateOpen: () => ipcRenderer.invoke('update:open'),
+  iconReport: () => ipcRenderer.invoke('icon:report'),
   openEdit: (kind, id, r) => ipcRenderer.invoke('edit:open', kind, id, r),
   waveListen: () => ipcRenderer.invoke('wave:listen'),
   sysInfo: () => ipcRenderer.invoke('sys'),

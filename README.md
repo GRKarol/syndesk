@@ -1,5 +1,9 @@
 # SynDesk
 
+[![SynDesk: zapowiedź](docs/syndesk-intro.webp)](docs/syndesk-intro.mp4)
+
+▶ [Cały film z dźwiękiem (57 s)](docs/syndesk-intro.mp4)
+
 Pulpit ze szklanymi panelami: zegar, pogoda, muzyka, kalendarz, wykresy, pasek programów. Kolory bierze z tapety. Sam znajduje pierwszy plan zdjęcia i chowa za nim kawałek zegara. Z lewej krawędzi wysuwa się panel z wyszukiwarką, z górnej pasek z głośnością, Wi-Fi i zasilaniem.
 
 **Instrukcje krok po kroku:** [INSTRUKCJA.md](INSTRUKCJA.md) (ręcznie, bez AI) i [INSTRUKCJA-AI.md](INSTRUKCJA-AI.md) (z asystentem AI).

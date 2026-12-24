@@ -22,9 +22,10 @@ Funkcje, których system nie ma, są w ustawieniach wygaszone z podanym powodem.
 
 ## Instalacja
 
-**Windows:** `SynDesk-Setup-1.6.1.exe`. Instalator nie jest podpisany, więc SmartScreen pokaże ostrzeżenie.
-**Linux:** `chmod +x SynDesk-*.AppImage` i uruchom. Bez FUSE: `APPIMAGE_EXTRACT_AND_RUN=1 ./SynDesk-….AppImage`.
-**macOS 13+:** `.dmg` z GitHub Actions. Paczka nie ma podpisu Apple: pierwszy raz otwórz ją przez Ustawienia > Prywatność i ochrona. Zip zbudowany na Linuksie (`npx electron-builder --mac zip`) powstaje, ale jest całkiem niepodpisany, więc na Macu trzeba go najpierw podpisać lokalnie (patrz INSTRUKCJA.md).
+**Windows 11:** [SynDesk-Setup-1.6.7.exe](https://github.com/GRKarol/syndesk/releases/download/v1.6.7/SynDesk-Setup-1.6.7.exe). Instalator nie jest podpisany, więc SmartScreen pokaże ostrzeżenie: „Więcej informacji”, potem „Uruchom mimo to”.
+**Linux i macOS:** gotowe paczki są na razie tylko w [wydaniu 1.6.3](https://github.com/GRKarol/syndesk/releases/tag/v1.6.3).
+- Linux: `chmod +x SynDesk-*.AppImage` i uruchom. Bez FUSE: `APPIMAGE_EXTRACT_AND_RUN=1 ./SynDesk-….AppImage`.
+- macOS 13+ (Apple Silicon): paczka nie ma podpisu Apple, pierwszy raz otwórz ją przez Ustawienia > Prywatność i ochrona.
 
 Ze źródeł (Node 22): `npm ci`, potem `npm start`.
 

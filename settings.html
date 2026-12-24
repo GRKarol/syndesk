@@ -83,7 +83,7 @@
 
 <h2>Skróty i ikony</h2>
 <div id="scList"></div>
-<div class="row"><div>Szybki dostęp<small>Twoje foldery w panelu bocznym, obok Pobranych i Dokumentów</small></div><button class="g" id="plAdd">Dodaj folder…</button></div>
+<div class="row"><div>Szybki dostęp<small>Miejsca w panelu bocznym. Gotowe możesz schować, własne foldery dodać i usunąć</small></div><button class="g" id="plAdd">Dodaj folder…</button></div>
 <div id="plList"></div>
 
 <h2 id="s-keys">Skróty klawiszowe</h2>
@@ -258,9 +258,10 @@ async function renderClock() {
   const H = { w, at, T: L2, wall: u, depth: cfg.depthAuto !== false, X: { en: en(), h12: cfg.h12, sun: cfg.weekSun, N: DN[en() ? 'en' : 'pl'], deg: c => cfg.tempF ? Math.round(c * 9 / 5 + 32) : c, wxText: () => L2('Pogodnie', 'Fair') }, change: async nw => { const c = await api.getCfg(); api.setCfg({ layout: c.layout.map(x => x.id === nw.id ? nw : x), layoutAt: c.layoutAt }); } };
   SynClockUI.gallery($('ckGal'), H); SynClockUI.controls($('ckSet'), { ...H });
 }
-function renderPlaces() {
-  $('plList').innerHTML = (cfg.places || []).map((p, i) => `<div class="row"><div>${es(p.n)}<small>${es(p.p)}</small></div><button class="g" data-i="${i}">${L2('Usuń', 'Remove')}</button></div>`).join('');
-  $('plList').querySelectorAll('[data-i]').forEach(b => b.onclick = () => api.setCfg({ places: cfg.places.filter((_, i) => i !== +b.dataset.i) }));
+async function renderPlaces() {
+  const l = await api.placeList(), k = JSON.stringify([l, cfg.lang]); if (k === $('plList')._k) return; $('plList')._k = k;
+  $('plList').innerHTML = l.map((p, i) => `<div class="row"${p.on ? '' : ' style="opacity:.55"'}><div>${es(L2(p.name, p.en || p.name))}<small>${p.id ? L2('Gotowe miejsce', 'Built-in place') : es(p.path)}${p.there ? '' : L2(' · nie ma takiego folderu', ' · folder not found')}</small></div><button class="g" data-i="${i}">${p.id ? p.on ? L2('Schowaj', 'Hide') : L2('Pokaż', 'Show') : L2('Usuń', 'Remove')}</button></div>`).join('');
+  $('plList').querySelectorAll('[data-i]').forEach(b => b.onclick = () => { const p = l[+b.dataset.i]; api.setCfg(p.id ? { placesOff: p.on ? [...cfg.placesOff, p.id] : cfg.placesOff.filter(x => x !== p.id) } : { places: cfg.places.filter(x => x.p !== p.path) }); });
 }
 /* skroty klawiszowe: klikasz Zmien, wciskasz nowy, Esc rezygnuje */
 let rec = '', recErr = {}, recTimer = 0;

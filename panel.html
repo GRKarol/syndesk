@@ -30,7 +30,7 @@ body.open #card{transform:none!important;opacity:1;filter:none}
 .ft .sp{flex:1}.ft .hint{font-size:10px;opacity:.4}
 #off{display:none;margin-top:10px;flex:none}#off.on{display:block}.fi{display:flex;gap:10px;align-items:center}.fi input{flex:1;min-width:0}.fi .ic{cursor:pointer;width:40px;height:40px}.fi .ic:hover,.edit .scr>.ic:hover{outline:2px solid var(--acc);outline-offset:2px}
 .mk{display:grid;grid-template-columns:1fr 1fr;gap:6px}
-.mkc{padding:9px 12px;border-radius:15px;background:rgba(255,255,255,.07)}
+.mkc{padding:9px 12px;border-radius:15px;background:rgba(255,255,255,.07);cursor:pointer;transition:background .12s}.mkc:hover{background:rgba(255,255,255,.13)}
 .mkc .n{font-size:11px;opacity:.6;display:flex;justify-content:space-between}.mkc .v{font-weight:600;font-size:14px;margin-top:2px}
 .mkc svg{width:100%;height:26px;margin-top:3px;display:block}.up{color:#7dffa8}.dn{color:#ff8a8a}
 .h3r{display:flex;align-items:center;justify-content:space-between}.h3r .pill{padding:4px 10px;font-size:11px;letter-spacing:0;text-transform:none;opacity:1}
@@ -60,7 +60,7 @@ body.open #card{transform:none!important;opacity:1;filter:none}
     <div class="sp"></div><span class="hint">Esc zamyka · ↑↓ Enter</span><div class="btn sm" id="x" title="Zamknij panel"></div>
   </div>
 </div>
-<script src="palette.js"></script><script src="fit.js"></script><script src="icons.js"></script><script src="common.js"></script><script src="i18n.js"></script>
+<script src="palette.js"></script><script src="fit.js"></script><script src="icons.js"></script><script src="common.js"></script><script src="i18n.js"></script><script src="lists.js"></script>
 <script>
 const PL_DAYS=['niedziela','poniedziałek','wtorek','środa','czwartek','piątek','sobota'],MONTHS=['stycznia','lutego','marca','kwietnia','maja','czerwca','lipca','sierpnia','września','października','listopada','grudnia'];
 let results=[],sel=0,seq=0,timer,armed=null,home=null,prepAt=0;
@@ -76,8 +76,7 @@ function renderResults(){
   b.querySelectorAll('.row').forEach(r=>{r.onclick=()=>{sel=+r.dataset.i;activate('open')};r.onmouseenter=()=>{sel=+r.dataset.i;b.querySelectorAll('.row').forEach(x=>x.classList.toggle('sel',+x.dataset.i===sel))}});
 }
 let mkT=0,homeKey='',mk=[],cfgNow=null,scEdit=false,formOpen=null;
-const spark=pts=>{const mn=Math.min(...pts),mx=Math.max(...pts),r=mx-mn||1;return pts.map((v,i)=>`${(i/(pts.length-1)*100).toFixed(1)},${(26-(v-mn)/r*22-2).toFixed(1)}`).join(' ')};
-const fmtN=(v,cur)=>cur+(v>=1000?Math.round(v).toLocaleString('pl-PL'):v.toFixed(v<10?3:2).replace('.',','));
+const MKS=new SynLists.Markets({el:()=>$('mkBox')});
 function scHtml(){
   const sc=(cfgNow&&cfgNow.shortcuts)||[];
   let h=`<div class="h3r"><h3>Skróty</h3><div style="display:flex;gap:6px"><span class="pill" id="scEd">${scEdit?'gotowe':'edytuj'}</span><span class="pill" id="scAdd">+ dodaj</span></div></div>`;
@@ -96,12 +95,12 @@ function paintPh(){const st=$('phSt');if(!st||!phInfo)return;const on=phInfo.ope
 async function phAct(k){const out=$('phOut');
   if(k==='send'){out.innerHTML='<div class="m">Wybierz plik. Otworzę okno Udostępnij, wybierz w nim Łącze z telefonem.</div>';const r=await api.phoneSend();out.innerHTML='';return}
   api.phoneOpen(k==='link'?'':k)}
-function mkHtml(){if(!mk.length)return '';return '<h3>Rynki</h3><div class="mk">'+mk.map(m=>`<div class="mkc"><div class="n"><span>${esc(m.n)}</span><span class="${m.chg>=0?'up':'dn'}">${m.chg>=0?'+':''}${m.chg.toFixed(2).replace('.',',')}%</span></div><div class="v">${fmtN(m.last,m.cur)}</div><svg viewBox="0 0 100 26" preserveAspectRatio="none"><polyline points="${spark(m.pts)}" fill="none" stroke="${m.rng>=0?'#7dffa8':'#ff8a8a'}" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg></div>`).join('')+'</div>'}
+function mkHtml(){return !mk.length?'':`<div class="h3r"><h3>Rynki</h3><span class="pill" id="mkEd">${T('Zmień','Change')}</span></div><div class="mk" id="mkBox"></div>`}
 async function saveSc(list){await api.setCfg({shortcuts:list});cfgNow=await api.getCfg();homeKey='';renderHome()}
 async function renderHome(){
   home=await api.home();if(!cfgNow)cfgNow=await api.getCfg();if($('q').value.trim())return;
   const wins=(home.wins||[]).slice(0,7),apps=(home.apps||[]).slice(0,12),places=home.places||[];
-  const key=JSON.stringify([cfgNow.iconOver,wins.map(w=>w.key+w.name),apps.map(a=>a.key),places.length,cfgNow.shortcuts,scEdit,formOpen,mk.length]);if(key===homeKey&&$('body').children.length&&!formOpen)return;
+  const key=JSON.stringify([cfgNow.iconOver,wins.map(w=>w.key+w.name),apps.map(a=>a.key),places.map(p=>p.key+p.name),cfgNow.shortcuts,scEdit,formOpen,mk.length]);if(key===homeKey&&$('body').children.length&&!formOpen)return;
   if(formOpen&&$('scForm')){return}
   homeKey=key;const b=$('body');let h='',n=0;
   if(wins.length)h+='<h3>Otwarte okna</h3>'+wins.map((w,i)=>`<div class="row wrow rise" style="--i:${n++}" data-w="${i}">${icHtml(w)}<div class="txt"><div class="nm">${esc(w.name)}</div><div class="sub">${esc(w.sub)}</div></div><div class="x" data-cl="${i}" title="Zamknij okno">${svg('x')}</div></div>`).join('');
@@ -109,7 +108,7 @@ async function renderHome(){
   h+=phHtml();h+=scHtml();
   if(places.length)h+='<h3>Szybki dostęp</h3><div class="places">'+places.map((p,i)=>`<div class="pl rise" style="--i:${n++}" data-p="${i}">${svg(p.ic||'folder')}${esc(p.name)}</div>`).join('')+'</div>';
   h+=mkHtml();
-  b.innerHTML=h;fillIcons(b,apps.concat(wins));
+  b.innerHTML=h;fillIcons(b,apps.concat(wins));if(mk.length){MKS.set(mk);$('mkEd').onclick=()=>api.openSettings()}
   b.querySelectorAll('[data-w]').forEach(e=>e.onclick=ev=>{if(ev.target.closest('.x'))return;api.actWin(wins[+e.dataset.w].h)});
   b.querySelectorAll('[data-cl]').forEach(e=>e.onclick=()=>{const w=wins[+e.dataset.cl];api.closeWin(w.h);e.closest('.row').style.display='none';homeKey=''});
   b.querySelectorAll('[data-a]').forEach(e=>e.onclick=()=>api.openItem(apps[+e.dataset.a],'open',''));
@@ -156,7 +155,7 @@ api.onPanel(s=>{
   else if(s==='prep'){prepAt=Date.now();if(!$('q').value.trim())renderHome()}
   else if(s==='open'){offBox(false);SynIcons.close();const was=results.length||$('q').value;$('q').value='';results=[];tick();if(was||formOpen)homeKey='';formOpen=null;
     requestAnimationFrame(()=>requestAnimationFrame(()=>{document.body.classList.add('open');$('q').focus()}));
-    const late=()=>{renderHome();layoutGlass();if(!mk.length||Date.now()-mkT>600000){mkT=Date.now();loadMk()}if(Date.now()-phT>20000)phRefresh()};
+    const late=()=>{renderHome();layoutGlass();if(!mk.length||Date.now()-mkT>600000){mkT=Date.now();loadMk().then(()=>{if(!mk.length||mk.some(m=>m.last===null))mkT=Date.now()-540000})}if(Date.now()-phT>20000)phRefresh()};
     if(was||Date.now()-prepAt>1500)setTimeout(late,(cfgNow&&cfgNow.anim?cfgNow.anim.panel.dur:260)+40);else setTimeout(late,400)}
   else if(s==='close'){document.body.classList.remove('open');$('q').blur()}
   else if(s==='wins'&&!$('q').value.trim()&&document.body.classList.contains('open'))renderHome()});

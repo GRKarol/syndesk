@@ -29,6 +29,7 @@ const PLATFORM = require('./plat'), CAPS = PLATFORM.capsOf(PLAT);
 // Wybor musi byc w argumentach juz przy starcie, stad jednorazowe ponowne uruchomienie.
 const REEXEC = PLAT === 'linux' && process.platform === 'linux' && !!process.env.WAYLAND_DISPLAY && !!process.env.DISPLAY && !process.argv.some(a => a.startsWith('--ozone-platform'));
 if (REEXEC) { app.relaunch({ ...(process.env.APPIMAGE ? { execPath: process.env.APPIMAGE } : {}), args: ['--ozone-platform=x11', ...process.argv.slice(1)] }); app.exit(0); }
+const PKG = require('./pkgicon'), QT = require('./quotes'), PR0 = require('./procs');
 const { suggestShortcuts, pickLang, defaultMarkets } = require('./firstrun');
 
 let W = null;
@@ -172,7 +173,7 @@ const DEFAULTS = {
   show: { weather: true, visualizer: false, bar: true, sysinfo: false, player: true, claude: true, dock: true },
   ui: DEFAULT_UI, anim: DEFAULT_ANIM, layout: null, layoutAt: null, markets: ['btc', 'eth', '^spx', 'xauusd', 'usdpln', 'eurpln'], notifHidden: [], notifClear: 0, notify: NT.DEFAULT, lockWall: '', cursor: 'win',
   h12: false, tempF: false, weekSun: false, note: '', wallsV: 0, cursorLook: false,
-  keys: HK.DEFAULTS, places: [], iconOver: {}, curtain: true, setupDone: true, perf: 'auto', depthAuto: true
+  keys: HK.DEFAULTS, places: [], placesOff: [], iconOver: {}, curtain: true, setupDone: true, perf: 'auto', depthAuto: true
 };
 
 const LOG = path.join(DATA, 'debug.log'), lt = d => { d = d || new Date(); const p = n => String(n).padStart(2, '0'); return p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds()); };
@@ -192,7 +193,7 @@ let panelOpen = false, panelLock = 0, edgeArmed = true, tbDaemon = null;
 let usage = {};
 let apps = [], wins = [];
 const index = new Index();
-let lnkMap = new Map();
+let lnkMap = new Map(), urlMap = new Map(), lnkOk = false;
 let idxCount = 0, idxDone = false;
 
 /* ---------- config ---------- */
@@ -210,7 +211,7 @@ function loadCfg() {
     cfg = { ...DEFAULTS, ...((s && s.cfg) || {}), show: { ...DEFAULTS.show, ...((s && s.cfg && s.cfg.show) || {}) } };
     if (firstRun) firstRunDefaults();
   }
-  cfg.keys = HK.merge(cfg.keys); if (!Array.isArray(cfg.places)) cfg.places = []; if (!Array.isArray(cfg.shortcuts)) cfg.shortcuts = []; if (!cfg.iconOver || typeof cfg.iconOver !== 'object') cfg.iconOver = {};
+  cfg.keys = HK.merge(cfg.keys); if (!Array.isArray(cfg.places)) cfg.places = []; if (!Array.isArray(cfg.placesOff)) cfg.placesOff = []; if (!Array.isArray(cfg.shortcuts)) cfg.shortcuts = []; if (!cfg.iconOver || typeof cfg.iconOver !== 'object') cfg.iconOver = {};
   cfg.ui = mergeUi(DEFAULT_UI, cfg.ui); cfg.anim = mergeAnim(DEFAULT_ANIM, cfg.anim); cfg.notify = NT.merge(NT.DEFAULT, cfg.notify); cfg.notifHidden = NT.cleanHidden(cfg.notifHidden);
   // wylaczenie pulpitu (F11, tray, ustawienia) dziala tylko do konca sesji programu: po kazdym starcie SynDesk jest wlaczony
   if (cfg.enabled === false) dlog('start: enabled=false w configu, wymuszam true'); cfg.enabled = true;
@@ -791,7 +792,7 @@ function runConsole(cmd, cwd) {
   });
 }
 
-/* ---------- rynki (Stooq + CoinGecko), cache 10 min ---------- */
+/* ---------- rynki (Yahoo + CoinGecko), cache 10 min; liczenie zmiany w quotes.js ---------- */
 const MK_CAT = [
   { id: 'btc', n: 'BTC', cg: 'bitcoin', cur: '$' }, { id: 'eth', n: 'ETH', cg: 'ethereum', cur: '$' }, { id: 'sol', n: 'SOL', cg: 'solana', cur: '$' },
   { id: '^spx', n: 'S&P 500', y: '^GSPC' }, { id: '^ndq', n: 'Nasdaq', y: '^IXIC' }, { id: 'wig20', n: 'WIG20', y: 'WIG20.WA' }, { id: 'dax', n: 'DAX', y: '^GDAXI' },
@@ -802,22 +803,15 @@ const MK_CAT = [
 const mkDef = id => MK_CAT.find(m => m.id === id) || (String(id).startsWith('y:') ? { id, n: String(id).slice(2).toUpperCase(), y: String(id).slice(2).toUpperCase() } : null);
 const mkCache = new Map();
 async function fetchText(u) { const r = await fetch(u, { headers: { 'user-agent': 'Mozilla/5.0 SynDesk' }, signal: AbortSignal.timeout(12000) }); if (!r.ok) throw new Error(r.status); return r.text(); }
+const yUrl = (sym, range, iv) => `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}?range=${range}&interval=${iv}`, yGet = async (...a) => JSON.parse(await fetchText(yUrl(...a)));
+async function yQuote(sym) { const d = await yGet(sym, '1mo', '1d'), i = QT.needIntra(sym, d) ? await yGet(sym, '5d', '15m').catch(() => null) : null; return QT.yahoo(sym, d, i); }
 async function mkOne(m) {
   const c = mkCache.get(m.id); if (c && Date.now() - c.t < 600000) return c.v;
   try {
-    let pts = [], cur = m.cur || '';
-    if (m.cg) { const j = JSON.parse(await fetchText(`https://api.coingecko.com/api/v3/coins/${m.cg}/market_chart?vs_currency=usd&days=7`)); pts = j.prices.filter((_, i) => i % 6 === 0).map(x => x[1]); }
-    else {
-      const j = JSON.parse(await fetchText(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(m.y)}?range=1mo&interval=1d`));
-      const r = j.chart.result[0]; pts = (r.indicators.quote[0].close || []).filter(x => x != null && isFinite(x));
-      if (r.meta && r.meta.regularMarketPrice) pts.push(r.meta.regularMarketPrice);
-      if (!m.cur && r.meta && r.meta.currency === 'USD' && !/=X$/.test(m.y)) cur = '$';
-    }
-    if (pts.length < 3) return c ? c.v : null;
-    const last = pts[pts.length - 1], prev = pts[Math.max(0, pts.length - 2)], first = pts[0];
-    const v = { id: m.id, n: m.n, cur, last, chg: (last - prev) / prev * 100, rng: (last - first) / first * 100, pts };
-    mkCache.set(m.id, { t: Date.now(), v }); return v;
-  } catch { return c ? c.v : null; }
+    let q = null; if (m.cg) try { q = QT.gecko(JSON.parse(await fetchText(`https://api.coingecko.com/api/v3/coins/${m.cg}/market_chart?vs_currency=usd&days=7`))); } catch (e) { dlog('rynki ' + m.id + ': ' + e.message); }
+    if (!q) q = await yQuote(m.y || m.n + '-USD'); if (!q) throw new Error('pusta odpowiedz');
+    const v = { id: m.id, n: m.n, cur: m.cur || (q.ccy === 'USD' && !QT.isFx(m.y) ? '$' : ''), last: q.last, chg: q.chg, rng: q.rng, pts: q.pts }; mkCache.set(m.id, { t: Date.now(), v }); return v;
+  } catch (e) { dlog('rynki ' + m.id + ': ' + e.message); return c ? c.v : { id: m.id, n: m.n, cur: '', last: null, chg: null, rng: null, pts: [] }; }   // bez danych: kreska w oknie, nie zero
 }
 
 const MK_RANGES = { '1d': ['1d', '5m'], '5d': ['5d', '15m'], '1m': ['1mo', '1d'], '6m': ['6mo', '1d'], '1y': ['1y', '1d'], '5y': ['5y', '1wk'] };
@@ -839,7 +833,8 @@ async function mkHist(id, rng) {
     }
     if (pts.length < 2) return c ? c.v : null;
     const cur = m.cur || (r.meta && r.meta.currency === 'USD' && !/=X$/.test(sym) ? '$' : '');
-    const v = { id, n: m.n, cur, pts }; mkHCache.set(key, { t: Date.now(), v }); return v;
+    const pc = rng === '1d' && !m.cg && r.meta && r.meta.previousClose || 0, day = pc && mkCache.get(id), base = day && day.v.chg > -100 ? day.v.last / (1 + day.v.chg / 100) : pc || null;   // 1D liczy sie od wczorajszego zamkniecia, tak samo jak karta
+    const v = { id, n: m.n, cur, pts, base }; mkHCache.set(key, { t: Date.now(), v }); return v;
   } catch { return c ? c.v : null; }
 }
 async function markets(ids) {
@@ -883,6 +878,26 @@ async function perf(wantGpu) {
   try { const s = await fs.promises.statfs(os.homedir()); out.disk = Math.round(100 * (1 - s.bavail / s.blocks)); } catch {}
   if (wantGpu) { const g = await sysReq('gpu', 4000); out.gpu = g && g.gpu != null ? g.gpu : 0; }
   return out;
+}
+
+/* ---------- co zuzywa procesor i pamiec (procs.js): tylko na prosbe otwartego panelu, nic nie dziala w tle ---------- */
+let procs = null;
+function procsOf() {
+  if (procs) return procs; const read = process.platform === 'win32' ? PR0.winReader(require('koffi'), W && W.list ? W.list.exeOf : () => '') : process.platform === 'darwin' ? PR0.macReader : PR0.linuxReader;
+  return procs = new PR0.Procs({ read, kill: pid => process.kill(pid, 'SIGKILL'), own: () => [...ourPids()], cores: os.cpus().length || 1, total: os.totalmem() });
+}
+async function procList() {
+  try {
+    const l = await procsOf().list(); if (Date.now() - winsAt > 2500) await refreshWins(true); const at = new Map(); for (const w of wins) if (w.exe && !at.has(w.exe.toLowerCase())) at.set(w.exe.toLowerCase(), w);
+    const named = new Map(apps.map(a => [expandKF(a.appId).toLowerCase(), a.n])), top = k => [...l.items].sort((a, b) => (b[k] || 0) - (a[k] || 0)).slice(0, 40), items = [...new Set([...top('cpu'), ...top('mem')])];
+    return { ok: true, total: l.total, used: os.totalmem() - os.freemem(), items: items.map(e => { const w = at.get(e.exe.toLowerCase()); return { ...e, name: named.get(e.exe.toLowerCase()) || e.name, win: !!w, h: w ? w.h : 0, aid: w ? w.aid : '' }; }) };
+  } catch (e) { dlog('procesy: ' + e.message); return { ok: false }; }
+}
+async function procEnd(key, force) {
+  try {
+    const soft = async pids => { await refreshWins(true); const l = wins.filter(w => pids.has(w.pid)); for (const w of l) await sysReq('close ' + w.h); if (!l.length && NAT) { for (const p of pids) try { process.kill(p, 'SIGTERM'); } catch {} return 1; } return l.length; };
+    const r = await procsOf().end(key, force ? null : soft); winWrite(`panel obciazenia: ${force ? 'wymuszam zakonczenie' : 'zamykam'} | ${PB.basename(key)} | ${r.ok ? 'ok' : r.err}`); setTimeout(refreshWins, 300); return r;
+  } catch (e) { dlog('procesy: ' + e.message); return { ok: false, err: 'fail' }; }
 }
 
 /* ---------- telefon: Lacze z telefonem (Phone Link), bez kabla ---------- */
@@ -1123,7 +1138,7 @@ async function refreshWins(quiet) {
     const mine = ourPids();
     wins = (Array.isArray(arr) ? arr : []).filter(w => !mine.has(w.pid) && !/^(Program Manager|Szukaj|Search|Ustawienia|Settings)$/i.test(w.title) || /Ustawienia|Settings/.test(w.title) && w.cls === 'ApplicationFrameWindow')
       .filter(w => !mine.has(w.pid))
-      .map(w => ({ h: w.h, pid: w.pid, title: w.title, exe: w.exe, cls: w.cls }));
+      .map(w => ({ h: w.h, pid: w.pid, title: w.title, exe: w.exe, cls: w.cls, aid: w.aid || '' }));
     for (const w of wins) { winSeen.delete(w.h); winSeen.set(w.h, { exe: w.exe, cls: w.cls }); } for (const k of winSeen.keys()) { if (winSeen.size <= 200) break; winSeen.delete(k); }
   } catch {}
   if (!quiet && panel && !panel.isDestroyed()) panel.webContents.send('panel', 'wins');
@@ -1213,9 +1228,9 @@ function expandKF(n) { const m = n.match(/^(\{[0-9A-Fa-f-]{36}\})\\(.*)$/); if (
 function scanLnks() {
   if (NAT) return;
   const roots = [path.join(process.env.APPDATA || '', 'Microsoft', 'Windows', 'Start Menu', 'Programs'), path.join(process.env.ProgramData || '', 'Microsoft', 'Windows', 'Start Menu', 'Programs')];
-  const map = new Map();
-  const walk = (d, depth) => { try { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const f = path.join(d, e.name); if (e.isDirectory() && depth < 3) walk(f, depth + 1); else if (/\.lnk$/i.test(e.name)) map.set(fold(e.name.replace(/\.lnk$/i, '')), f); } } catch {} };
-  roots.forEach(r => walk(r, 0)); lnkMap = map;
+  const map = new Map(), um = new Map();
+  const walk = (d, depth) => { try { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const f = path.join(d, e.name); if (e.isDirectory() && depth < 3) walk(f, depth + 1); else if (/\.lnk$/i.test(e.name)) map.set(fold(e.name.replace(/\.lnk$/i, '')), f); else if (/\.url$/i.test(e.name)) um.set(fold(e.name.replace(/\.url$/i, '')), f); } } catch {} };
+  roots.forEach(r => walk(r, 0)); lnkMap = map; urlMap = um; lnkOk = true; icoBad.clear();
 }
 let recentsCache = { t: 0, v: [] };
 // programy i ostatnio uzywane z poprzedniego uruchomienia: dock ma zawartosc od pierwszej klatki, a odswiezenie moze poczekac, az komputer skonczy wstawac
@@ -1240,13 +1255,21 @@ async function recentApps() {
   const v = [...out.values()].filter(x => !skip.test(x.name)).sort((a, b) => b.t - a.t).slice(0, 12);
   recentsCache = { t: Date.now(), v }; listSoon(); return v;
 }
+// Szybki dostep: miejsca gotowe (kazde da sie schowac) i foldery dodane przez uzytkownika. Kreator i ustawienia zmieniaja te sama liste.
+function placeList() {
+  const std = [
+    NAT ? ['home', 'Folder domowy', 'Home folder', os.homedir(), 'pc'] : ['pc', 'Ten komputer', 'This PC', 'shell:MyComputerFolder', 'pc'], ['download', 'Pobrane', 'Downloads', DIRS.downloads, 'download'], ['doc', 'Dokumenty', 'Documents', DIRS.documents, 'doc'],
+    ['image', 'Obrazy', 'Pictures', DIRS.pictures, 'image'], ['desktop', 'Pulpit', 'Desktop', DIRS.desktop, 'desktop'], ['trash', 'Kosz', 'Recycle Bin', NAT ? NAT.trash : 'shell:RecycleBinFolder', 'trash']
+  ].map(([id, name, en, p, ic]) => ({ id, name, en, path: p, ic, on: !cfg.placesOff.includes(id), there: p.startsWith('shell:') || id === 'trash' || fs.existsSync(p) }));
+  const own = cfg.places.filter(x => x && x.p).map(x => ({ id: '', name: String(x.n || path.basename(x.p)), path: String(x.p), ic: 'folder', on: true, there: fs.existsSync(String(x.p)) }));
+  return [...std.slice(0, -1), ...own, std[std.length - 1]];
+}
+async function placeAdd(e) {
+  const w = BrowserWindow.fromWebContents(e.sender), r = await dialog.showOpenDialog(w || undefined, { properties: ['openDirectory', 'multiSelections'] }); if (r.canceled) return;
+  const add = r.filePaths.filter(p => !cfg.places.some(x => x.p === p)).map(p => ({ n: path.basename(p).replace(/^[^\p{L}\p{N}]+/u, '') || p, p })); if (add.length) setCfg({ places: [...cfg.places, ...add] });
+}
 async function homeData() {
-  const h = os.homedir(), d = DIRS.desktop;
-  const places = [
-    NAT ? ['Folder domowy', h, 'pc'] : ['Ten komputer', 'shell:MyComputerFolder', 'pc'], ['Pobrane', DIRS.downloads, 'download'], ['Dokumenty', DIRS.documents, 'doc'],
-    ['Obrazy', DIRS.pictures, 'image'], ['Pulpit', d, 'desktop'],
-    ...cfg.places.filter(x => x && x.p).map(x => [String(x.n || path.basename(x.p)), String(x.p), 'folder']), ['Kosz', NAT ? NAT.trash : 'shell:RecycleBinFolder', 'trash']
-  ].filter(x => x[1].startsWith('shell:') || (NAT && x[1] === NAT.trash) || fs.existsSync(x[1])).map(([n, p, ic]) => ({ type: 'dir', key: 'dir:' + p, name: n, path: p, ic }));
+  const places = placeList().filter(x => x.on && x.there).map(x => ({ type: 'dir', key: 'dir:' + x.path, name: x.name, path: x.path, ic: x.ic }));
   // pasek programow na pulpicie pyta co 8 s: bez tego pokazywal okna zamkniete od ostatniego otwarcia panelu
   if (W && W.list && Date.now() - winsAt > 1500) await refreshWins(true);
   const mine = ourPids();
@@ -1254,26 +1277,71 @@ async function homeData() {
   const rec = recentsCache.v.length ? recentsCache.v : deskShown || W && W.list ? await recentApps() : (recentApps(), []); if (Date.now() - recentsCache.t > 45000) recentApps();
   // Linux i macOS nie maja systemowej listy ostatnich programow: zanim cos sie uruchomi z SynDeska, pokazujemy popularne z zainstalowanych
   const known = NAT && !rec.length ? suggestShortcuts(apps, 8).map(s => apps.find(a => a.appId === s.icon.id)) : [], start = known.length > 3 ? known : NAT && !rec.length ? apps.slice(0, 8) : [];
-  return { apps: rec.length ? rec : start.map(a => ({ type: 'app', key: 'app:' + a.appId, name: a.n, appId: a.appId })), places, wins: wins.filter(w => !mine.has(w.pid)).map(w => ({ type: 'win', key: 'win:' + w.h, name: w.title, sub: PB.basename(w.exe || '').replace(/\.(exe|app)$/i, ''), h: w.h, pid: w.pid, exe: w.exe, path: w.exe })) };
+  return { apps: rec.length ? rec : start.map(a => ({ type: 'app', key: 'app:' + a.appId, name: a.n, appId: a.appId })), places, wins: wins.filter(w => !mine.has(w.pid)).map(w => ({ type: 'win', key: 'win:' + w.h, name: w.title, sub: PB.basename(w.exe || '').replace(/\.(exe|app)$/i, ''), h: w.h, pid: w.pid, exe: w.exe, path: w.exe, aid: w.aid || '', cls: w.cls || '' })) };
 }
 
 
-let pkgMap = null;
+let pkgMap = null, pkgJob = null, pkgAt = 0;
 function loadPkgs() {
-  return new Promise(res => execFile('powershell.exe', ['-NoProfile', '-Command', '[Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-AppxPackage | Select-Object PackageFamilyName,InstallLocation | ConvertTo-Json -Compress'], { timeout: 30000, windowsHide: true, maxBuffer: 20 * 1024 * 1024 }, (e, out) => {
-    pkgMap = new Map(); try { let j = JSON.parse(out); if (!Array.isArray(j)) j = [j]; for (const p of j) if (p.PackageFamilyName && p.InstallLocation) pkgMap.set(p.PackageFamilyName.toLowerCase(), p.InstallLocation); } catch {} res(); }));
+  return pkgJob = pkgJob || new Promise(res => execFile('powershell.exe', ['-NoProfile', '-Command', '[Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-AppxPackage | Select-Object PackageFamilyName,InstallLocation | ConvertTo-Json -Compress'], { timeout: 30000, windowsHide: true, maxBuffer: 20 * 1024 * 1024 }, (e, out) => {
+    const m = new Map(); try { let j = JSON.parse(out); if (!Array.isArray(j)) j = [j]; for (const p of j) if (p.PackageFamilyName && p.InstallLocation) m.set(p.PackageFamilyName.toLowerCase(), p.InstallLocation); } catch {} if (m.size || !pkgMap) pkgMap = m; pkgAt = Date.now(); pkgJob = null; res(); }));
 }
-function uwpIcon(appId) {
-  try {
-    const pfn = appId.split('!')[0].toLowerCase(); const dir = pkgMap && pkgMap.get(pfn); if (!dir) return null;
-    const man = fs.readFileSync(path.join(dir, 'AppxManifest.xml'), 'utf8');
-    const lg = (man.match(/Square44x44Logo="([^"]+)"/) || man.match(/Square150x150Logo="([^"]+)"/) || [])[1]; if (!lg) return null;
-    const rel = lg.replace(/\//g, '\\'); const bd = path.dirname(path.join(dir, rel)); const stem = path.basename(rel, path.extname(rel));
-    const files = fs.readdirSync(bd).filter(f => f.toLowerCase().startsWith(stem.toLowerCase()) && /\.png$/i.test(f));
-    const pick = f => f.toLowerCase();
-    const best = files.find(f => /targetsize-(48|64|44)\b(?!.*altform)/i.test(f) && !/altform|contrast/i.test(f)) || files.find(f => /scale-200/i.test(f) && !/contrast/i.test(f)) || files.find(f => /scale-100/i.test(f)) || files.find(f => !/contrast|altform/i.test(f)) || files[0];
-    if (!best) return null; const img = nativeImage.createFromPath(path.join(bd, best)); return img.isEmpty() ? null : img.toDataURL();
-  } catch { return null; }
+// folder pakietu ma w nazwie wersje: po aktualizacji programu stara sciezka znika i liste trzeba wczytac od nowa
+async function pkgDir(pfn) { const get = () => { const d = pkgMap && pkgMap.get(pfn); return d && fs.existsSync(d) ? d : ''; }; if (!get() && (!pkgMap || Date.now() - pkgAt > 60000)) await loadPkgs(); return get(); }
+
+/* ---------- ikony programow Windows ----------
+   Kolejne zrodla, az ktores da prawdziwa ikone. Domyslna ikona Windows liczy sie jak brak: nie zostaje na ekranie ani w pamieci, a powod trafia do okna.log. */
+const imgUrl = img => { if (!img || img.isEmpty()) return ''; const z = img.getSize(); return (Math.max(z.width, z.height) > 96 ? img.resize({ width: 96, quality: 'best' }) : img).toDataURL(); };
+let icoGen = null, icoGenSh = null;
+// wzory domyslnych ikon: puste pliki, ktore na pewno wlasnej ikony nie maja
+function blank(ext) { const f = path.join(DATA, 'wzor' + ext); if (!fs.existsSync(f)) { fs.mkdirSync(DATA, { recursive: true }); fs.writeFileSync(f, ''); } return f; }
+async function generic() { return icoGen = icoGen || (async () => { const s = new Set(); for (const x of ['.exe', '.lnk', '.dll', '']) try { const u = imgUrl(await app.getFileIcon(blank(x), { size: 'large' })); if (u) s.add(u); } catch {} return s; })(); }
+async function shellIcon(name) {
+  const ask = async n => { const r = await sysReq('icon p ' + Buffer.from(n, 'utf8').toString('base64'), 8000); return r && r.png ? 'data:image/png;base64,' + r.png : ''; };
+  const u = await ask(name); if (!u) return ''; icoGenSh = icoGenSh || (async () => { const s = new Set(); for (const x of ['.exe', '']) { const g = await ask(blank(x)); if (g) s.add(g); } if (!s.size) icoGenSh = null; return s; })(); return (await icoGenSh).has(u) ? 'domyslna' : u;
+}
+async function winIcon(it) {
+  const why = [], ok = (n, u) => { const g = u === 'domyslna'; if (u && !g) return u; why.push(n + (g ? ': domyslna' : ': brak')); return ''; };
+  const file = async f => { if (/\.ico$/i.test(f)) { let i = nativeImage.createFromPath(f); if (i.isEmpty()) { const b = icoPng(f); if (b) i = nativeImage.createFromBuffer(b); } return imgUrl(i); } const u = imgUrl(await app.getFileIcon(f, { size: 'large' })); return (await generic()).has(u) ? 'domyslna' : u; };
+  const pack = async (aid, exe) => { const own = PKG.pkgOf(exe), pfn = aid ? aid.split('!')[0].toLowerCase() : own && own.pfn; if (!pfn) return ''; const dir = own && own.pfn === pfn && fs.existsSync(own.dir) ? own.dir : await pkgDir(pfn); for (const f of dir ? PKG.pkgLogo(dir, aid && aid.split('!')[1], exe) : []) { const u = imgUrl(nativeImage.createFromPath(f)); if (u) return u; } return ''; };
+  const steps = async (p, plan) => { for (const x of plan) { const u = x.aid ? await pack(x.aid, '') || await shellIcon('shell:AppsFolder\\' + x.aid) : x.shell ? await shellIcon(p) : await file(x.file); if (u && u !== 'domyslna') return u; } return 'domyslna'; };
+  const any = async p => /\.lnk$/i.test(p) ? steps(p, PKG.lnkPlan((() => { try { return shell.readShortcutLink(p); } catch { return null; } })(), fs.existsSync)) : /\.url$/i.test(p) ? steps(p, PKG.urlPlan((() => { try { return fs.readFileSync(p, 'latin1'); } catch { return ''; } })(), fs.existsSync)) : file(p);
+  const packed = s => /!/.test(s || '') && !/^[A-Za-z]:|^\{/.test(s), T = async (n, f) => { let u = ''; try { u = await f(); } catch (e) { why.push(n + ': ' + String(e.message).slice(0, 60)); return ''; } return ok(n, u); };
+  // program z menu Start: pakiet, plik albo skrot, na koncu to samo zrodlo, z ktorego ikony bierze menu Start
+  const start = async a => {
+    if (packed(a.appId)) { const u = await T('pakiet', () => pack(a.appId, '')); if (u) return u; }
+    const full = expandKF(a.appId || ''), n = fold(a.name || ''), p = [...new Set([a.path, /^[A-Za-z]:\\/.test(full) ? full : '', lnkMap.get(n), urlMap.get(n)])].filter(x => x && !x.startsWith('shell:'));
+    for (const x of p) { const u = await T(/\.(lnk|url)$/i.test(x) ? 'skrot' : 'plik', () => any(x)); if (u) return u; }
+    return a.appId ? T('menu Start', () => shellIcon('shell:AppsFolder\\' + a.appId)) : '';
+  };
+  if (it.type === 'app') return { url: await start(it), why };
+  if (it.type === 'win') {
+    const n = fold(PB.basename(it.exe || '').replace(/\.exe$/i, '')), byN = q => q && apps.find(x => fold(x.n) === q), a = (it.aid && apps.find(x => x.appId.toLowerCase() === it.aid.toLowerCase())) || (it.exe && apps.find(x => expandKF(x.appId).toLowerCase() === it.exe.toLowerCase())) || byN(n) || (!it.exe && byN(fold(it.title || it.name || '')));
+    let u = ''; if (it.aid || PKG.pkgOf(it.exe)) u = await T('pakiet', () => pack(it.aid, it.exe));
+    if (!u && it.exe) u = await T('plik exe', () => file(it.exe)); else if (!it.exe) why.push('sciezka exe nieznana (system albo administrator)');
+    if (!u && it.aid) u = await T('menu Start', () => shellIcon('shell:AppsFolder\\' + it.aid));
+    if (!u && a) u = await start({ name: a.n, appId: a.appId });
+    if (!u && it.h) u = await T('okno', async () => { const r = await sysReq('icon w ' + Number(it.h), 6000); return r && r.png ? 'data:image/png;base64,' + r.png : ''; });
+    return { url: u, why };
+  }
+  const p = it.path; if (!p || p.startsWith('shell:')) return { url: '', why, skip: true };
+  if (/\.(lnk|url|exe)$/i.test(p)) { const u = await T('plik', () => any(p)); if (u) return { url: u, why }; }
+  return { url: imgUrl(await app.getFileIcon(p, { size: 'large' })), why, skip: true };   // zwykly plik: ikona typu pliku jest wlasciwa
+}
+function iconLog(it, why) {
+  if (it.type !== 'win' && it.type !== 'app') return; const h = os.homedir(), id = PKG.shortPath(it.aid || it.appId, h);
+  winWrite(`ikona domyslna | ${it.type === 'win' ? 'okno ' + (PB.basename(it.exe || '') || it.cls || '?') : 'program ' + PKG.shortPath(it.name, h)} | ${PKG.shortPath(it.exe || it.path, h) || 'bez sciezki'}${id ? ' | id=' + id : ''} | ${why.join(', ') || 'brak zrodla'}`);
+}
+const icoCache = new Map(), icoBad = new Map(), icoJob = new Map(), icoSaid = new Set();
+async function iconFor(it) {
+  if (!it || typeof it !== 'object') return ''; const key = [it.type, it.aid || it.appId || it.path || it.key, it.exe || ''].join('|'); if (icoCache.has(key)) return icoCache.get(key);
+  const bad = icoBad.get(key); if (bad && Date.now() - bad.t < PKG.retryIn(bad.n)) return ''; if (icoJob.has(key)) return icoJob.get(key);
+  const job = (async () => {
+    let r = { url: '', why: [] }; try { r = NAT && (it.type === 'app' || it.type === 'win') ? { url: await NAT.icon(it), why: ['system nie ma ikony'] } : await winIcon(it); } catch (e) { r.why.push(String(e.message).slice(0, 80)); }
+    if (r.url) { icoCache.set(key, r.url); if (bad && bad.n > 3) winWrite('ikona znaleziona po ' + bad.n + ' probach | ' + (PB.basename(it.exe || '') || PKG.shortPath(it.name, os.homedir()))); icoBad.delete(key); }
+    else { const n = (bad ? bad.n : 0) + 1; icoBad.set(key, { n, t: Date.now() }); if (n > 2 && !r.skip && !icoSaid.has(key) && (NAT || lnkOk)) { icoSaid.add(key); iconLog(it, r.why); } }
+    return r.url || '';
+  })().finally(() => icoJob.delete(key)); icoJob.set(key, job); return job;
 }
 
 /* ---------- demon systemowy ---------- */
@@ -1651,25 +1719,7 @@ function ipc() {
   ipcMain.handle('media:get', () => sendMedia());
   ipcMain.on('log', (_e, m) => dlog('R ' + String(m).slice(0, 300)));
   ipcMain.handle('media:cmd', (_e, c) => { if (['playpause', 'next', 'prev'].includes(c) || /^seek:\d+(\.\d)?$/.test(c)) { if (NAT) return NAT.media.cmd(c); startMedia(); try { mediaProc.stdin.write(c + '\n'); } catch {} } });
-  const iconCache = new Map();
-  ipcMain.handle('icon', async (_e, it) => {
-    const key = it.type + '|' + (it.appId || it.path || it.key) + '|' + (it.exe || '');
-    if (iconCache.has(key)) return iconCache.get(key);
-    let url = '';
-    try {
-      if (NAT && (it.type === 'app' || it.type === 'win')) { url = await NAT.icon(it); if (url) iconCache.set(key, url); return url; }
-      let p = it.path;
-      if (it.type === 'app') {
-        p = it.path || (/^[A-Za-z]:\\/.test(it.appId || '') ? it.appId : '');
-        if (!p) p = lnkMap.get(fold(it.name || '')) || '';
-      }
-      if (it.type === 'app' && /!/.test(it.appId || '') && !/^[A-Za-z]:/.test(it.appId)) { if (!pkgMap) await loadPkgs(); const u = uwpIcon(it.appId); if (u) { iconCache.set(key, u); return u; } }
-      if (p && /\.lnk$/i.test(p)) { try { const sl = shell.readShortcutLink(p); const tgt = sl.icon && fs.existsSync(sl.icon) && !/\.ico$/i.test(sl.icon) ? sl.icon : sl.target; if (tgt && fs.existsSync(tgt)) p = tgt; } catch {} }
-      if (it.type === 'win' && it.exe) p = it.exe;
-      if (p && !p.startsWith('shell:')) { const img = await app.getFileIcon(p, { size: 'large' }); if (!img.isEmpty()) url = img.toDataURL(); }
-    } catch {}
-    if (url) iconCache.set(key, url); return url;
-  });
+  ipcMain.handle('icon', (_e, it) => iconFor(it));
   ipcMain.on('desk:ready', (_e, tok, r) => { if (tok && tok !== readyTok) return; gate.signal('desk'); if (!deskShown) { deskShown = true; try { fs.writeFileSync(path.join(DATA, 'ready.flag'), String(process.pid)); } catch {} mark('desk'); deskAt = Date.now(); dlog('pulpit gotowy po ' + MK.desk + ' ms'); deskUp(); startLog(r); } });
   ipcMain.on('curtain:skip', () => gate.abort('klik'));
   ipcMain.on('desk:down', () => deskDown());
@@ -1687,7 +1737,8 @@ function ipc() {
   ipcMain.handle('preset:save', (_e, n) => upSave(n));
   ipcMain.handle('preset:apply', (_e, id) => upApply(String(id)));
   ipcMain.handle('preset:del', (_e, id) => { upWrite(upRead().filter(x => x.id !== id)); if (cfg.preset === id) { cfg.preset = ''; saveCfg(); broadcast(); } return true; });
-  ipcMain.handle('place:add', async () => { const r = await dialog.showOpenDialog(settings || undefined, { properties: ['openDirectory'] }); if (r.canceled || !r.filePaths.length) return; const p = r.filePaths[0]; if (!cfg.places.some(x => x.p === p)) setCfg({ places: [...cfg.places, { n: path.basename(p).replace(/^[^\p{L}\p{N}]+/u, '') || p, p }] }); });
+  ipcMain.handle('place:add', placeAdd); ipcMain.handle('place:list', () => placeList());
+  ipcMain.handle('proc:list', () => procList()); ipcMain.handle('proc:end', (_e, key, force) => procEnd(String(key), !!force));
   ipcMain.handle('setup:info', () => { const d = screen.getPrimaryDisplay(); return { first: !cfg.setupDone, w: Math.round(d.bounds.width * d.scaleFactor), h: Math.round(d.bounds.height * d.scaleFactor), scale: Math.round(d.scaleFactor * 100), apps: apps.length, sc: cfg.shortcuts.length }; });
   ipcMain.handle('setup:open', () => openSetup());
   ipcMain.handle('setup:done', (_e, o) => finishSetup(o || {}));
@@ -1731,7 +1782,7 @@ function ipc() {
   ipcMain.handle('app:quit', e => { if (settings && !settings.isDestroyed() && e.sender === settings.webContents) userQuit(); });
   ipcMain.handle('power:off', async e => { if (![panel, top].some(w => w && !w.isDestroyed() && e.sender === w.webContents)) return { ok: false }; const r = await power('shutdown'); closePanel(); closeTop(); return r; });
   // panel
-  ipcMain.handle('search', (_e, q) => search(q, { en: cfg.lang === 'en', apps, cmds: cmds(), wins: wins.map(w => ({ n: w.title, f: fold(w.title + ' ' + PB.basename(w.exe || '')), pid: w.pid, h: w.h, exe: w.exe, p: '', sub: PB.basename(w.exe || '').replace(/\.(exe|app)$/i, '') })), index }, usage));
+  ipcMain.handle('search', (_e, q) => search(q, { en: cfg.lang === 'en', apps, cmds: cmds(), wins: wins.map(w => ({ n: w.title, f: fold(w.title + ' ' + PB.basename(w.exe || '')), pid: w.pid, h: w.h, exe: w.exe, p: '', sub: PB.basename(w.exe || '').replace(/\.(exe|app)$/i, ''), aid: w.aid, cls: w.cls })), index }, usage));
   ipcMain.handle('sys:status', async () => withSaver(await sysStatus()));
   ipcMain.handle('sys:cmd', (_e, c) => { const m = /^saver (on|off)$/.exec(c); if (m) return saverSet(m[1] === 'on'); if (/^(vol \d{1,3}|mute|bright \d{1,3}|radio (wifi|bluetooth) (on|off))$/.test(c)) return sysReq(c, 8000); });
   ipcMain.handle('markets', (_e, ids) => markets(ids));

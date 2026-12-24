@@ -16,12 +16,14 @@ app.whenReady().then(async () => {
     ok('pulpit zglasza gotowosc', await until(() => fs.existsSync(path.join(DATA, 'ready.flag')), 40000), log());
     ok('kreator na pierwszym starcie', await until(() => win('setup.html'), 15000)); await sleep(2500); await shot('setup.html');
     ok('kreator: pulpit ma widzety', (JSON.parse(fs.readFileSync(path.join(DATA, 'config.json'), 'utf8')).layout || []).length > 1);
+    await js('setup.html', 'step=2;draw();1'); await sleep(700); ok('kreator: szybki dostep', await js('setup.html', "document.querySelectorAll('[data-pl]').length>4&&!!document.querySelector('[data-new]')")); await js('setup.html', "document.querySelector('[data-pl=\"3\"]').click();1"); await sleep(500); ok('kreator: schowane miejsce znika z panelu', await js('desk.html', "Promise.all([api.getCfg(),api.home()]).then(([c,h])=>c.placesOff[0]==='image'&&!h.places.some(p=>p.ic==='image'))")); await js('desk.html', 'api.setCfg({placesOff:[]});1');
     await js('setup.html', 'api.setupDone({notify:true,edgeOpen:true,autostart:false});1'); await sleep(3000); ok('kreator sie zamyka', !win('setup.html'));
     // slabsza maszyna (np. w CI) startuje w trybie lekkim, bez panelu w pamieci: proba potrzebuje go od razu
     await js('desk.html', "api.setCfg({perf:'full'});1"); ok('panel w pamieci', await until(() => win('panel.html') && !win('panel.html').webContents.isLoading() && win('topbar.html') && !win('topbar.html').webContents.isLoading(), 15000), log());
     ok('okno pulpitu widoczne', win('desk.html') && win('desk.html').isVisible());
     const apps = await until(async () => { const a = await js('panel.html', 'api.allApps()'); return a.length ? a : null; }, 30000); ok('lista programow niepusta', apps, log());
     const st = await js('topbar.html', 'api.sys()'); ok('stan systemu', st && typeof st.vol === 'number' && typeof st.batt === 'number', JSON.stringify(st));
+    await js('desk.html', 'api.procList()'); await sleep(1200); const pr = await js('desk.html', 'api.procList()'); ok('obciazenie: programy z pamiecia i procesorem', pr && pr.ok && pr.items.length > 3 && pr.items.every(x => x.mem >= 0) && pr.items.some(x => x.cpu > 0) && pr.items.some(x => x.lock === 'self'), JSON.stringify(pr) + log());
     ok('lista okien', Array.isArray(await js('panel.html', 'api.windows()')));
     const c = await js('panel.html', "api.conRun('echo syn-ok','" + app.getPath('home').replace(/\\/g, '\\\\') + "')"); ok('konsola', c && /syn-ok/.test(c.out) && c.cwd, JSON.stringify(c));
     if (apps) ok('szukanie', (await js('panel.html', `api.search(${JSON.stringify(apps[0].name)})`)).length > 0);

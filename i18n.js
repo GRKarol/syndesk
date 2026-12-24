@@ -37,7 +37,7 @@
     'Przełącz': 'Switch to', 'Pokaż w folderze': 'Show in folder',
     // ustawienia
     'Presety': 'Presets', 'Zapisz obecny wygląd jako swój preset': 'Save the current look as your preset', 'Zapamiętuje układ, szkło, kolory, animacje i tapetę. Ta sama nazwa nadpisuje poprzedni zapis.': 'Keeps the layout, glass, colours, animations and wallpaper. The same name overwrites the earlier one.', 'Nazwa presetu': 'Preset name', 'Zapisz preset': 'Save preset',
-    'Skróty i ikony': 'Shortcuts and icons', 'Twoje foldery w panelu bocznym, obok Pobranych i Dokumentów': 'Your folders in the side panel, next to Downloads and Documents', 'Dodaj folder…': 'Add a folder…',
+    'Skróty i ikony': 'Shortcuts and icons', 'Miejsca w panelu bocznym. Gotowe możesz schować, własne foldery dodać i usunąć': 'Places in the side panel. Hide the built-in ones, add and remove your own folders', 'Dodaj folder…': 'Add a folder…',
     'Skróty klawiszowe': 'Keyboard shortcuts', 'Ściągawka na ekranie': 'On-screen cheat sheet', 'Pokazuje wszystkie skróty na środku ekranu': 'Shows every shortcut in the middle of the screen', 'Przywróć domyślne': 'Restore defaults', 'Pokaż': 'Show',
     'Z tapety: paleta liczona z obrazu, obejmuje pulpit, panele i to okno. Własny: jeden kolor wszędzie.': 'From wallpaper: a palette taken from the image, used on the desktop, the panels and this window. Custom: one colour everywhere.',
     'Wyłącz, jeśli ma się otwierać tylko skrótem klawiszowym': 'Turn off to open it only with the keyboard shortcut', 'Płynne odblokowanie': 'Smooth unlock',

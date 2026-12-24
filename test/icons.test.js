@@ -1,0 +1,28 @@
+const test = require('node:test'), assert = require('node:assert'), fs = require('fs'), os = require('os'), path = require('path'), K = require('../pkgicon');
+const ID = '2p2nqsd0c76g0', XML = `<Package><Properties><Logo>Assets\\Store.png</Logo></Properties><Applications>
+  <Application Id="App" Executable="app\\ChatGPT.exe"><uap:VisualElements Square150x150Logo="Assets\\Big.png" Square44x44Logo="Assets\\App44.png"/></Application>
+  <Application Id="Drugi" Executable="app\\Inny.exe"><uap:VisualElements Square44x44Logo="Assets\\Inny.png"/></Application></Applications></Package>`;
+const pack = files => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'sd-ico-')); fs.writeFileSync(path.join(d, 'AppxManifest.xml'), XML); for (const f of files) { const p = path.join(d, 'Assets', f); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, 'x'); } return d; };
+test('ikony: pakiet Sklepu rozpoznany po sciezce exe', () => {
+  assert.deepEqual(K.pkgOf(`C:\\Program Files\\WindowsApps\\OpenAI.Codex_26.1.2.0_x64__${ID}\\app\\ChatGPT.exe`), { dir: `C:\\Program Files\\WindowsApps\\OpenAI.Codex_26.1.2.0_x64__${ID}`, pfn: 'openai.codex_' + ID });
+  assert.equal(K.pkgOf(`C:\\Windows\\SystemApps\\Microsoft.Foo_${ID}\\a.exe`).pfn, 'microsoft.foo_' + ID); assert.equal(K.pkgOf('C:\\Program Files\\Opera\\opera.exe'), null); assert.equal(K.pkgOf(''), null);
+});
+test('ikony: kazdy program w pakiecie ma swoja, wybor po Id albo po exe', () => {
+  assert.equal(K.logoOf(XML, 'Drugi'), 'Assets\\Inny.png'); assert.equal(K.logoOf(XML, '', 'C:\\x\\inny.exe'), 'Assets\\Inny.png'); assert.equal(K.logoOf(XML, 'App'), 'Assets\\App44.png'); assert.equal(K.logoOf(XML, ''), 'Assets\\App44.png'); assert.equal(K.logoOf('<Package><Logo>a.png</Logo></Package>', ''), 'a.png');
+});
+test('ikony: najlepszy rozmiar, bez podobnych nazw i bez wysokiego kontrastu, takze w podfolderach', () => {
+  const first = (l, id = 'App') => { const r = K.pkgLogo(pack(l), id, ''); return r[0] ? path.basename(r[0]) : ''; };
+  assert.equal(first(['App44.targetsize-16.png', 'App44.targetsize-48.png', 'App44.scale-200.png', 'App44Wide.scale-400.png']), 'App44.targetsize-48.png'); assert.equal(first(['App44.targetsize-48_contrast-black.png', 'App44.scale-100.png']), 'App44.scale-100.png');
+  assert.equal(first(['App44.targetsize-48_altform-unplated.png', 'App44.targetsize-16.png']), 'App44.targetsize-48_altform-unplated.png'); assert.equal(first(['scale-200/App44.png']), 'App44.png'); assert.equal(first(['App44Wide.png']), ''); assert.deepEqual(K.pkgLogo('/nie/ma', 'App', ''), []);
+});
+test('ikony: skrot z plikiem .ico, numerem ikony, zmienna srodowiskowa i znikajacym celem', () => {
+  const env = { ProgramFiles: 'C:\\PF' }, on = (...l) => p => l.includes(p);
+  assert.deepEqual(K.lnkPlan({ target: 'C:\\a.exe', icon: '%programfiles%\\a.ico', iconIndex: 0 }, on('C:\\a.exe', 'C:\\PF\\a.ico'), env), [{ file: 'C:\\PF\\a.ico' }, { file: 'C:\\a.exe' }, { shell: true }]);
+  assert.deepEqual(K.lnkPlan({ target: 'C:\\a.exe', icon: 'C:\\x.dll', iconIndex: 21 }, on('C:\\a.exe', 'C:\\x.dll'), env), [{ shell: true }, { file: 'C:\\a.exe' }]);
+  assert.deepEqual(K.lnkPlan({ target: 'C:\\nie.exe' }, on(), env), [{ shell: true }]); assert.deepEqual(K.lnkPlan(null, on(), env), [{ shell: true }]);
+  assert.deepEqual(K.lnkPlan({ target: 'C:\\e.exe', args: 'shell:AppsFolder\\A_b!App' }, on(), env)[0], { aid: 'A_b!App' });
+  assert.deepEqual(K.urlPlan('[InternetShortcut]\r\nURL=steam://rungameid/1\r\nIconFile=C:\\g.ico\r\nIconIndex=0', on('C:\\g.ico'), env)[0], { file: 'C:\\g.ico' }); assert.deepEqual(K.urlPlan('', on(), env), [{ shell: true }]);
+});
+test('ikony: dziennik bez nazwy uzytkownika, ponowne proby coraz rzadziej', () => {
+  assert.equal(K.shortPath('C:\\Users\\jan\\AppData\\x.exe', 'C:\\Users\\jan'), '~\\AppData\\x.exe'); assert.equal(K.shortPath('D:\\Users\\Anna Nowak\\x.exe', 'C:\\Users\\jan'), 'D:\\Users\\*\\x.exe'); assert.equal(K.retryIn(1), 2000); assert.ok(K.retryIn(6) > K.retryIn(5)); assert.equal(K.retryIn(60), 600000);
+});

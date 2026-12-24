@@ -183,5 +183,8 @@ Jeśli zmieniałeś lub zmieniałaś kursor w SynDesku, przed odinstalowaniem wy
 | Zegar nie chowa się za obrazem | Kliknij **Ustaw zegar** w ustawieniach, w sekcji **System**. Jeśli zobaczysz „Brak dobrego miejsca”, ta tapeta albo ten styl zegara się nie nadaje. Najlepiej działa „Wielki”. |
 | Komputer jest wolny | Ustaw **Wydajność** na **Lekka**. |
 | Chcę oszczędzać baterię | Otwórz górny pasek, kliknij baterię i włącz **Oszczędzanie energii**. Wyłączenie oddaje poprzednie ustawienie systemu. Na Windows, gdy ładowarka jest podłączona, tryb może ruszyć dopiero po jej odłączeniu. Gdy przełącznika nie ma, komputer nie ma baterii albo system tego nie udostępnia. |
+| Komputer zwalnia | Kliknij na pulpicie widget z CPU i RAM. Zobaczysz, które programy ile zużywają. Kliknij program, żeby go zamknąć albo wymusić zakończenie. Programów systemu SynDesk nie zamyka. |
+| Chcę inne foldery w Szybkim dostępie | Ustawienia, sekcja **Skróty i ikony**. Gotowe miejsca da się schować, własne foldery dodać. To samo jest w kreatorze pierwszego uruchomienia. |
+| Program ma literę zamiast ikony | W pliku `%APPDATA%\SynDesk\okna.log` linia `ikona domyslna` mówi, dlaczego. Własną ikonę ustawisz prawym przyciskiem myszy. |
 | Windows pyta „Wybierz aplikację” | Otwarto plik albo adres, do którego nie ma programu. W pliku `%APPDATA%\SynDesk\okna.log` jest linia `okno "Wybierz aplikacje"` z informacją, co je wywołało. |
 | Funkcja jest wyszarzona | Ten system jej nie ma. Powód jest napisany obok. |

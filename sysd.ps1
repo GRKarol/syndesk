@@ -188,6 +188,72 @@ function Get-Status {
   } | ConvertTo-Json -Compress
 }
 
+# Ikony, ktorych SynDesk nie odczyta sam: to samo zrodlo co menu Start (IShellItemImageFactory) i ikona, ktora okno podaje o sobie.
+# Kompilowane dopiero przy pierwszym uzyciu.
+$script:icoOk = $false
+function Use-Ico {
+  if ($script:icoOk) { return }
+  Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @"
+using System;
+using System.IO;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.Runtime.InteropServices;
+
+public static class Ico {
+  [StructLayout(LayoutKind.Sequential)] public struct SZ { public int cx, cy; }
+  [StructLayout(LayoutKind.Sequential)] struct BM { public int type, w, h, wb; public short planes, bpp; public IntPtr bits; }
+  [StructLayout(LayoutKind.Sequential)] struct BIH { public int size, w, h; public short planes, bpp; public int comp, img, xp, yp, used, imp; }
+  [StructLayout(LayoutKind.Sequential, Pack = 4)] struct PK { public Guid f; public int id; }
+  [StructLayout(LayoutKind.Sequential)] struct PV { public short vt, r1, r2, r3; public IntPtr p, q; }
+  [ComImport, Guid("bcc18b79-ba16-442f-80c4-8a59c30c463b"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  interface IFactory { [PreserveSig] int GetImage(SZ s, int f, out IntPtr h); }
+  [ComImport, Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  interface IStore { [PreserveSig] int GetCount(out int n); [PreserveSig] int GetAt(int i, out PK k); [PreserveSig] int GetValue(ref PK k, out PV v); }
+  [DllImport("shell32.dll", CharSet = CharSet.Unicode)] static extern int SHCreateItemFromParsingName(string n, IntPtr c, ref Guid i, [MarshalAs(UnmanagedType.Interface)] out IFactory o);
+  [DllImport("shell32.dll")] static extern int SHGetPropertyStoreForWindow(IntPtr h, ref Guid i, [MarshalAs(UnmanagedType.Interface)] out IStore o);
+  [DllImport("ole32.dll")] static extern int PropVariantClear(ref PV v);
+  [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr h);
+  [DllImport("gdi32.dll")] static extern int GetObject(IntPtr h, int n, out BM b);
+  [DllImport("gdi32.dll")] static extern int GetDIBits(IntPtr dc, IntPtr h, int s, int n, byte[] b, ref BIH i, int u);
+  [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr h);
+  [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr h, IntPtr dc);
+  [DllImport("user32.dll")] static extern IntPtr SendMessageTimeout(IntPtr h, int m, IntPtr w, IntPtr l, int f, int ms, out IntPtr r);
+  [DllImport("user32.dll", EntryPoint = "GetClassLongPtrW")] static extern IntPtr GetClassLongPtr(IntPtr h, int i);
+  [DllImport("user32.dll")] static extern IntPtr LoadIcon(IntPtr h, IntPtr n);
+  static string Png(Bitmap b) { using (var m = new MemoryStream()) { b.Save(m, ImageFormat.Png); return Convert.ToBase64String(m.ToArray()); } }
+  public static string Shell(string name) {
+    Guid g = new Guid("bcc18b79-ba16-442f-80c4-8a59c30c463b"); IFactory f; if (SHCreateItemFromParsingName(name, IntPtr.Zero, ref g, out f) != 0 || f == null) return "";
+    IntPtr h = IntPtr.Zero; try { SZ s; s.cx = 64; s.cy = 64; if (f.GetImage(s, 4, out h) != 0 || h == IntPtr.Zero) return ""; return FromBitmap(h); } finally { if (h != IntPtr.Zero) DeleteObject(h); Marshal.ReleaseComObject(f); }
+  }
+  // Image.FromHbitmap gubi przezroczystosc, wiec piksele kopiuje sam
+  static string FromBitmap(IntPtr h) {
+    BM m; if (GetObject(h, Marshal.SizeOf(typeof(BM)), out m) == 0 || m.w < 1 || m.h == 0) return ""; int w = m.w, n = Math.Abs(m.h); byte[] px = new byte[w * n * 4];
+    BIH i = new BIH(); i.size = 40; i.w = w; i.h = -n; i.planes = 1; i.bpp = 32; IntPtr dc = GetDC(IntPtr.Zero); try { if (GetDIBits(dc, h, 0, n, px, ref i, 0) == 0) return ""; } finally { ReleaseDC(IntPtr.Zero, dc); }
+    bool a = false; for (int k = 3; k < px.Length; k += 4) if (px[k] != 0) { a = true; break; } if (!a) for (int k = 3; k < px.Length; k += 4) px[k] = 255;
+    using (var b = new Bitmap(w, n, PixelFormat.Format32bppPArgb)) { var d = b.LockBits(new Rectangle(0, 0, w, n), ImageLockMode.WriteOnly, PixelFormat.Format32bppPArgb); for (int y = 0; y < n; y++) Marshal.Copy(px, y * w * 4, new IntPtr(d.Scan0.ToInt64() + (long)y * d.Stride), w * 4); b.UnlockBits(d); return Png(b); }
+  }
+  static string AppId(IntPtr h) {
+    Guid g = new Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99"); IStore s; if (SHGetPropertyStoreForWindow(h, ref g, out s) != 0 || s == null) return "";
+    try { PK k; k.f = new Guid("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3"); k.id = 5; PV v; if (s.GetValue(ref k, out v) != 0) return ""; string r = v.vt == 31 ? Marshal.PtrToStringUni(v.p) : ""; PropVariantClear(ref v); return r ?? ""; } finally { Marshal.ReleaseComObject(s); }
+  }
+  public static string Window(long hw) {
+    IntPtr h = new IntPtr(hw), r; string id = ""; try { id = AppId(h); } catch {} if (id != "" && id.IndexOf('!') > 0) { string p = Shell("shell:AppsFolder\\" + id); if (p != "") return p; }
+    IntPtr none = LoadIcon(IntPtr.Zero, new IntPtr(32512)), ic = IntPtr.Zero;
+    foreach (int k in new int[] { 1, 2, 0 }) { if (SendMessageTimeout(h, 0x7F, new IntPtr(k), IntPtr.Zero, 2, 250, out r) == IntPtr.Zero) break; if (r != IntPtr.Zero && r != none) { ic = r; break; } }
+    if (ic == IntPtr.Zero) foreach (int k in new int[] { -14, -34 }) { r = GetClassLongPtr(h, k); if (r != IntPtr.Zero && r != none) { ic = r; break; } }
+    if (ic == IntPtr.Zero) return ""; using (var i = Icon.FromHandle(ic)) using (var b = i.ToBitmap()) return Png(b);
+  }
+}
+"@
+  $script:icoOk = $true
+}
+function Get-Ico($kind, $arg) {
+  Use-Ico
+  $png = if ($kind -eq 'w') { [Ico]::Window([int64]$arg) } else { [Ico]::Shell([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($arg))) }
+  '{"png":"' + $png + '"}'
+}
+
 $script:exeCache = @{}
 function Get-Wins {
   $out = @()
@@ -256,6 +322,7 @@ while ($true) {
       'guard'   { $res = '{"down":' + ([Guard]::Down()).ToString().ToLower() + ',"full":' + ([Guard]::Full()).ToString().ToLower() + '}' }
       'winkey'  { [Guard]::WinKey([byte][char]$a[1].ToUpper()); $res = '{"ok":true}' }
       'bg'      { $res = Get-Bg }
+      'icon'    { $res = Get-Ico $a[1] $a[2] }
       'gpu'     { $v = 0; try { $v = [math]::Min(100, [int]((Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine -EA Stop | ? Name -match 'engtype_3D' | measure UtilizationPercentage -Sum).Sum)) } catch {}; $res = '{"gpu":' + $v + '}' }
       'ping'    { $res = '{"ok":true}' }
     }

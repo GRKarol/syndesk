@@ -153,10 +153,11 @@ function icHtml(it) {
 function fillIcons(root, items) {
   root.querySelectorAll('.ic[data-ik]').forEach(el => {
     const it = items.find(x => (x.key || '') === el.dataset.ik); if (!it) return;
-    const k = it.type + '|' + (it.appId || it.path || it.key) + '|' + (it.exe || '');
+    const k = it.type + '|' + (it.aid || it.appId || it.path || it.key) + '|' + (it.exe || '');
     const put = url => { if (url && el.isConnected) { el.classList.add('has'); el.style.background = ''; el.innerHTML = `<img src="${url}">`; } };
     if (iconCache.has(k)) { put(iconCache.get(k)); return; }
-    const go = n => api.icon(it).then(u => { if (u) { iconCache.set(k, u); put(u); } else if (n < 4) setTimeout(() => go(n + 1), 2500); }); go(0);
+    // zaraz po starcie systemu ikony jeszcze nie ma, wiec probuje dalej, coraz rzadziej, dopoki kafelek jest na ekranie
+    const go = n => api.icon(it).then(u => { if (u) { iconCache.set(k, u); put(u); } else if (n < 8) setTimeout(() => { if (el.isConnected) go(n + 1); }, n < 4 ? 2500 : 15000 * 2 ** (n - 4)); }); go(0);
   });
 }
 

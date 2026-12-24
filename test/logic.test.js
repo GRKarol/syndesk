@@ -60,9 +60,11 @@ test('paleta: czytelny akcent i napis dla kazdego odcienia, tapeta bez koloru do
   assert.equal(C.fromPixels(px(128, 128, 128)).neutral, true); assert.ok(C.fromPixels(px(250, 250, 250)).lum > .9); assert.ok(C.fromColor('zly').acc);
 });
 test('pierwszy start: skroty z wykrytych programow, jezyk', () => {
+  assert.equal(F.DEFAULT_LANG, 'en');
+  const main = require('fs').readFileSync(require('path').join(__dirname, '..', 'main.js'), 'utf8');
+  assert.match(main, /lang: DEFAULT_LANG, city/); assert.match(main, /const lang = DEFAULT_LANG;/);
   const a = ['Microsoft Edge', 'Google Chrome', 'Spotify', 'Discord', 'Discord Canary', 'Kalkulator'].map(n => ({ n, appId: 'id:' + n })); const s = F.suggestShortcuts(a);
   assert.deepEqual(s.map(x => x.name), ['Google Chrome', 'Spotify', 'Discord']); assert.equal(new Set(s.map(x => x.id)).size, 3); assert.equal(F.suggestShortcuts([a[0]])[0].name, 'Microsoft Edge'); assert.deepEqual(F.suggestShortcuts([]), []);
-  assert.equal(F.pickLang(['pl-PL', 'en-US']), 'pl'); assert.equal(F.pickLang(['en-US', 'pl']), 'en'); assert.equal(F.pickLang([]), 'en');
 });
 
 const N = require('../notify');

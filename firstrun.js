@@ -14,6 +14,6 @@ function suggestShortcuts(apps, max = 6) {
   }
   return out;
 }
-const pickLang = langs => /^pl\b/i.test(((langs || []).find(Boolean)) || '') ? 'pl' : 'en';
+const DEFAULT_LANG = 'en';   // fresh install; a saved config keeps its own lang
 const defaultMarkets = lang => lang === 'pl' ? ['btc', 'eth', '^spx', 'xauusd', 'usdpln', 'eurpln'] : ['btc', 'eth', '^spx', '^ndq', 'xauusd', 'eurusd'];
-module.exports = { suggestShortcuts, pickLang, defaultMarkets };
+module.exports = { suggestShortcuts, DEFAULT_LANG, defaultMarkets };

@@ -1,6 +1,6 @@
 {
   "name": "syndesk",
-  "version": "1.6.7",
+  "version": "1.6.8",
   "description": "SynDesk: pulpit ze szklanymi panelami, widzetami i kolorami z tapety. Windows 11, Linux, macOS",
   "main": "main.js",
   "scripts": {
@@ -76,10 +76,10 @@
       "runAfterFinish": true,
       "deleteAppDataOnUninstall": false,
       "installerLanguages": [
-        "pl_PL",
-        "en_US"
+        "en_US",
+        "pl_PL"
       ],
-      "language": "1045"
+      "language": "1033"
     },
     "linux": {
       "target": [

@@ -30,7 +30,7 @@ const PLATFORM = require('./plat'), CAPS = PLATFORM.capsOf(PLAT);
 const REEXEC = PLAT === 'linux' && process.platform === 'linux' && !!process.env.WAYLAND_DISPLAY && !!process.env.DISPLAY && !process.argv.some(a => a.startsWith('--ozone-platform'));
 if (REEXEC) { app.relaunch({ ...(process.env.APPIMAGE ? { execPath: process.env.APPIMAGE } : {}), args: ['--ozone-platform=x11', ...process.argv.slice(1)] }); app.exit(0); }
 const PKG = require('./pkgicon'), PE = require('./peicon'), QT = require('./quotes'), PR0 = require('./procs');
-const { suggestShortcuts, pickLang, defaultMarkets } = require('./firstrun');
+const { suggestShortcuts, DEFAULT_LANG, defaultMarkets } = require('./firstrun');
 
 let W = null;
 if (WIN) try {
@@ -169,7 +169,7 @@ const DEFAULT_UI = { font: 'system', glass: { alpha: 40, blur: 6, sheen: 70, len
 const DEFAULT_ANIM = { panel: { delay: 250, close: 900, type: 'slide', dur: 260 }, top: { delay: 400, close: 450, type: 'drop', dur: 260 }, pad: 60 };
 const DEFAULTS = {
   enabled: true, preset: PR.DEFAULT_PRESET, wallpaper: '', dim: 0.25, blur: 0, position: 'center',
-  lang: 'pl', city: '', hideIcons: true, hideTaskbar: true, edgeOpen: true, autostart: false, lockSync: false, shortcuts: [],
+  lang: DEFAULT_LANG, city: '', hideIcons: true, hideTaskbar: true, edgeOpen: true, autostart: false, lockSync: false, shortcuts: [],
   show: { weather: true, visualizer: false, bar: true, sysinfo: false, player: true, claude: true, dock: true },
   ui: DEFAULT_UI, anim: DEFAULT_ANIM, layout: null, layoutAt: null, markets: ['btc', 'eth', '^spx', 'xauusd', 'usdpln', 'eurpln'], notifHidden: [], notifClear: 0, notify: NT.DEFAULT, lockWall: '', cursor: 'win',
   h12: false, tempF: false, weekSun: false, note: '', wallsV: 0, cursorLook: false,
@@ -225,8 +225,7 @@ function saveCfg() { fs.mkdirSync(DATA, { recursive: true }); const t = CFG_FILE
 
 /* ---------- pierwszy start ---------- */
 function firstRunDefaults() {
-  let langs = []; try { langs = app.getPreferredSystemLanguages(); } catch {} if (!langs.length) langs = [app.getLocale()];
-  const lang = pickLang(langs);
+  const lang = DEFAULT_LANG;
   // pasek Windows chowamy dopiero po kreatorze: nikt nie ma stracic go z oczu bez uprzedzenia
   Object.assign(cfg, { lang, markets: defaultMarkets(lang), preset: PR.FIRST_LOOK, dim: PR.PRESETS[PR.FIRST_LOOK].dim, ui: mergeUi(DEFAULT_UI, lookUi(PR.FIRST_LOOK)), hideTaskbar: false, hideIcons: false, autostart: false, setupDone: false, layout: null, layoutAt: null });
 }

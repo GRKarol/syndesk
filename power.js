@@ -3,8 +3,9 @@
 const { execFile } = require('child_process');
 const osa = verb => ['osascript', ['-e', `tell application "System Events" to ${verb}`]];
 const TABLE = {
+  // uspienie nie przez rundll32: nie przekazuje argumentow i komputer hibernowal (wygladalo jak wylaczenie)
   // bez /f: program z niezapisanym plikiem moze jeszcze zatrzymac zamykanie i zapytac o zapis
-  win32: { lock: ['rundll32.exe', ['user32.dll,LockWorkStation']], sleep: ['rundll32.exe', ['powrprof.dll,SetSuspendState', '0,1,0']], restart: ['shutdown.exe', ['/r', '/t', '0']], shutdown: ['shutdown.exe', ['/s', '/t', '0']], logoff: ['shutdown.exe', ['/l']] },
+  win32: { lock: ['rundll32.exe', ['user32.dll,LockWorkStation']], sleep: ['powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', "Add-Type -AssemblyName System.Windows.Forms; [void][System.Windows.Forms.Application]::SetSuspendState('Suspend', $false, $false)"]], restart: ['shutdown.exe', ['/r', '/t', '0']], shutdown: ['shutdown.exe', ['/s', '/t', '0']], logoff: ['shutdown.exe', ['/l']] },
   linux: { lock: ['loginctl', ['lock-session']], sleep: ['systemctl', ['suspend']], restart: ['systemctl', ['reboot']], shutdown: ['systemctl', ['poweroff']], logoff: ['loginctl', ['terminate-session', '$XDG_SESSION_ID']] },
   // macOS nie ma publicznego polecenia "zablokuj": gasimy ekran, a blokada wlacza sie wedlug ustawien systemu
   darwin: { lock: ['pmset', ['displaysleepnow']], sleep: ['pmset', ['sleepnow']], restart: osa('restart'), shutdown: osa('shut down'), logoff: osa('log out') }

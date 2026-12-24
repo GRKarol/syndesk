@@ -120,6 +120,7 @@ const PW = require('../power');
 test('zasilanie: polecenia dla kazdego systemu, tryb probny niczego nie uruchamia', async () => {
   assert.deepEqual(PW.command('win32', 'shutdown'), ['shutdown.exe', ['/s', '/t', '0']]); assert.deepEqual(PW.command('linux', 'shutdown'), ['systemctl', ['poweroff']]); assert.match(PW.command('darwin', 'shutdown')[1][1], /shut down/);
   for (const p of ['win32', 'linux', 'darwin']) for (const k of ['lock', 'sleep', 'restart', 'shutdown', 'logoff']) assert.ok(PW.command(p, k, { XDG_SESSION_ID: '3' }), p + k);
+  assert.equal(PW.command('win32', 'sleep')[0], 'powershell.exe'); assert.match(PW.command('win32', 'sleep')[1].join(' '), /SetSuspendState\('Suspend'/);
   assert.equal(PW.command('win32', 'format'), null); assert.equal(PW.command('linux', 'logoff', {}), null);
   const calls = [], exec = (f, a, o, cb) => { calls.push([f, ...a]); cb(null); }, log = [];
   assert.deepEqual(await PW.run('linux', 'shutdown', { env: { SYNDESK_POWER_DRY: '1' }, exec, log: m => log.push(m) }), { ok: true, dry: true }); assert.equal(calls.length, 0); assert.match(log[0], /DRY: systemctl poweroff/);

@@ -82,7 +82,7 @@ input[type=range]:active::-webkit-slider-thumb{transform:scale(1.18)}
 
 /* przy wylaczonej przezroczystosci szklo prawie znika, zostaje krawedz; przy 0 soczewki krawedz jest plaska */
 html,body{overflow:clip!important}
-.offb{padding:14px;white-space:normal}.offb .ot{font-weight:650;font-size:14px}.offb .od{font-size:12px;opacity:.7;margin:4px 0 12px;line-height:1.45}.offb .oa{display:flex;gap:8px;justify-content:flex-end}
+.offb{padding:14px;white-space:normal}.offb .ot{font-weight:650;font-size:14px}.offb .od{font-size:12px;opacity:.7;margin:4px 0 12px;line-height:1.45}.offb .oa{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
 .pill.red{background:#ff5d5d;color:#1a0606;font-weight:600}.pill.red:hover{background:#ff7676}
 .pill.pri{background:var(--acc,#fff);color:var(--onacc,#14161f);font-weight:600}.pill.pri:hover{background:var(--acc,#fff);filter:brightness(1.1)}
 

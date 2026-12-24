@@ -1800,7 +1800,7 @@ function ipc() {
   ipcMain.handle('shell:set', (e, on) => { if (!CAPS.shell || !settings || settings.isDestroyed() || e.sender !== settings.webContents) return 'off';
     dlog('pulpit domyslny: ' + (on ? 'wlacz ' + on : 'wylacz')); if (boot) { boot.writeIni(bootVals()); return boot.shell(on === 2 ? 2 : on ? 1 : 0); } return on === true ? runPs('shell.ps1', ['-Mode', 'enable', '-Exe', process.execPath, ...(app.isPackaged ? [] : ['-AppDir', app.getAppPath()])]) : runPs('shell.ps1', ['-Mode', 'disable']); });
   ipcMain.handle('app:quit', e => { if (settings && !settings.isDestroyed() && e.sender === settings.webContents) userQuit(); });
-  ipcMain.handle('power:off', async e => { if (![panel, top].some(w => w && !w.isDestroyed() && e.sender === w.webContents)) return { ok: false }; const r = await power('shutdown'); closePanel(); closeTop(); return r; });
+  ipcMain.handle('power:off', async (e, restart) => { if (![panel, top].some(w => w && !w.isDestroyed() && e.sender === w.webContents)) return { ok: false }; const r = await power(restart ? 'restart' : 'shutdown'); closePanel(); closeTop(); return r; });
   // panel
   ipcMain.handle('search', (_e, q) => search(q, { en: cfg.lang === 'en', apps, cmds: cmds(), wins: wins.map(w => ({ n: w.title, f: fold(w.title + ' ' + PB.basename(w.exe || '')), pid: w.pid, h: w.h, exe: w.exe, p: '', sub: PB.basename(w.exe || '').replace(/\.(exe|app)$/i, ''), aid: w.aid, cls: w.cls })), index }, usage));
   ipcMain.handle('sys:status', async () => withSaver(await sysStatus()));

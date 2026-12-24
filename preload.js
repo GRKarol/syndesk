@@ -26,7 +26,7 @@ contextBridge.exposeInMainWorld('api', {
   waveListen: () => ipcRenderer.invoke('wave:listen'),
   sysInfo: () => ipcRenderer.invoke('sys'),
   quit: () => ipcRenderer.invoke('app:quit'), shellGet: () => ipcRenderer.invoke('shell:get'), shellSet: on => ipcRenderer.invoke('shell:set', on),
-  powerOff: () => ipcRenderer.invoke('power:off'),
+  powerOff: restart => ipcRenderer.invoke('power:off', !!restart),
   // panel boczny
   search: q => ipcRenderer.invoke('search', q),
   openItem: (it, mode, q) => ipcRenderer.invoke('open', it, mode, q),

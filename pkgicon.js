@@ -41,4 +41,6 @@ const urlPlan = (txt, exists, env = process.env) => { const f = envOf((/^IconFil
 const shortPath = (p, home) => { let s = String(p || ''); if (home && s.toLowerCase().startsWith(home.toLowerCase())) s = '~' + s.slice(home.length); return s.replace(/([\\/](?:Users|home)[\\/])[^\\/]+/gi, '$1*').slice(0, 200); };
 // po nieudanej probie: szybko kilka razy (system dopiero wstaje), potem coraz rzadziej. Nieudanej ikony nigdy nie zapamietujemy na stale
 const retryIn = n => n < 5 ? 2000 : Math.min(600000, 30000 * 2 ** (n - 5));
-module.exports = { pkgOf, logoOf, logoFile, pkgLogo, lnkPlan, lnkFits, urlPlan, urlFits, envOf, shortPath, retryIn };
+// dwa male obrazy (BGRA, ten sam rozmiar) wygladaja tak samo: srednia roznica do 5 na 255
+const near = (a, b) => { if (!a || !b || a.length !== b.length || !a.length) return false; let s = 0; for (let i = 0; i < a.length; i++) s += Math.abs(a[i] - b[i]); return s / a.length <= 5; };
+module.exports = { near, pkgOf, logoOf, logoFile, pkgLogo, lnkPlan, lnkFits, urlPlan, urlFits, envOf, shortPath, retryIn };

@@ -140,7 +140,7 @@ const ONE=['dock','music','claude','wave','shortcuts','note'];
 const ZONES=[['America/New_York','Nowy Jork'],['America/Los_Angeles','Los Angeles'],['Europe/London','Londyn'],['Europe/Warsaw','Warszawa'],['Asia/Dubai','Dubaj'],['Asia/Tokyo','Tokio'],['Australia/Sydney','Sydney']];
 const SYMS=[['btc','BTC'],['eth','ETH'],['^spx','S&P 500'],['^ndq','Nasdaq'],['eurpln','EUR/PLN'],['usdpln','USD/PLN'],['xauusd','Złoto']];
 let wxCity,cfg=null,wx=null,mk=[],edit=false,saveT=0,lastSave='';
-let items=[],sel=0,mode=0,homeData=null,allApps=null,lastWheel=0,drag=null;
+let items=[],sel=0,mode=0,homeData=null,allApps=null,appsOld=false,lastWheel=0,drag=null;
 const L=()=>cfg.layout||[];
 const ACC={white:'#f2f2f2',mint:'#7de8c0',amber:'#f3b562',rose:'#ef8ba4',sky:'#8cc4ff',violet:'#b49cff'};let mkCat=[],sleepy=false;api.mkCat().then(c=>{mkCat=c||[]});let covered=false;api.onCovered(v=>{covered=v;document.body.classList.toggle('covered',v);if(!v){loadItems();perfTick();paintWave()}});api.onSleepy(v=>{sleepy=v;if(!v){loadItems();perfTick()}});
 const wget=id=>L().find(w=>w.id===id);
@@ -199,9 +199,9 @@ function place(){
   if(st==='flow')root.querySelector('.rail').style.transform=`translateX(${-(sel*60)}px)`;
   const it=items[sel];root.querySelector('.lbl').textContent=it?(it.active&&it.title&&it.title!==it.name?`${it.name} · ${it.title.slice(0,50)}`:it.name):modeN()+(items.length?'':' · '+T('pusto','empty'))}
 async function loadItems(){if(sleepy||covered)return;if(!document.querySelector('.w[data-t=dock]'))return;
-  homeData=await api.home();if(mode===1&&!allApps)allApps=await api.allApps();
+  homeData=await api.home();if(mode===1&&(!allApps||appsOld)){appsOld=false;allApps=await api.allApps()}
   const old=items[sel]&&items[sel].key;buildItems(true);const ni=items.findIndex(x=>x.key===old);if(ni>=0){sel=ni;place()}}
-async function setMode(m){mode=(m+3)%3;if(mode===1&&!allApps)allApps=await api.allApps();sel=0;buildItems();const l=document.querySelector('.w[data-t=dock] .lbl');if(l)l.textContent=modeN()+' · '+(items[0]?items[0].name:T('pusto','empty'))}
+async function setMode(m){mode=(m+3)%3;if(mode===1){appsOld=false;allApps=await api.allApps()}sel=0;buildItems();const l=document.querySelector('.w[data-t=dock] .lbl');if(l)l.textContent=modeN()+' · '+(items[0]?items[0].name:T('pusto','empty'))}
 const perfHtml=w=>{const o=w.o||{};const row=(k,n)=>`<div class="prow"><span>${n}</span><div class="bar"><i data-k="${k}"></i></div><b data-v="${k}">–</b></div>`;
   return `<div class="perf glass sm" data-acc="1">${o.cpu!==false?row('cpu','CPU'):''}${o.gpu?row('gpu','GPU'):''}${o.ram!==false?row('ram','RAM'):''}${o.disk?row('disk',LANG==='en'?'Disk':'Dysk'):''}</div>`};
 async function perfTick(){if(sleepy||covered)return;const els=[...document.querySelectorAll('.w[data-t=perf]')];if(!els.length)return;
@@ -397,7 +397,7 @@ async function placeClock(id){const pos0=cfg.position;const w=id?wget(id):L().fi
   // uklad i polozenie sceny jednym zapisem: osobny zapis polozenia odsylal pulpitowi stary uklad
   clearTimeout(saveT);api.setCfg({layout:cfg.layout,layoutAt:AT(),position:'center'});return 'ok'}
 api.onSpot(async()=>api.spotDone(await placeClock()));
-api.onItems(()=>{if(cfg)loadItems()});api.onWallMask(()=>{fgKey=null;if(cfg)drawFg()});
+api.onItems(()=>{appsOld=true;if(cfg)loadItems()});api.onWallMask(()=>{fgKey=null;if(cfg)drawFg()});
 function applyText(){const m=(cfg.ui&&cfg.ui.text)||'auto';document.body.classList.toggle('dk',m==='dark'||(m==='auto'&&bgLum>.55))}
 window.onGlass=()=>{if(cfg)applyText()};
 function applyPos(){const st=$('stage');if(edit||!cfg.position||cfg.position==='center'){st.style.transform='';return}

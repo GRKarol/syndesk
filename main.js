@@ -660,6 +660,7 @@ function glassLive() {
 function prepPanel() { needPanel(); if (panel && !panel.isDestroyed() && !panelOpen) { panel.webContents.send('panel', 'prep'); glassTo(panel); } }
 function prepTop() { needPanel(); if (top && !top.isDestroyed() && !topOpen) glassTo(top); }
 async function openPanel() {
+  freshApps();
   if (panelOpen || !cfg.enabled || restored) return; needPanel(); needIndex(); mediaSync(true); pollClaude(true);
   const wait = loaded(panel); if (wait) { const w = panel; await wait; if (w !== panel || !panel || panel.isDestroyed() || panelOpen) return; }
   closeTop(true); overlayIdle();
@@ -1234,6 +1235,22 @@ function scanLnks() {
   const walk = (d, depth) => { try { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const f = path.join(d, e.name); if (e.isDirectory() && depth < 3) walk(f, depth + 1); else if (/\.lnk$/i.test(e.name)) put(map, e.name.replace(/\.lnk$/i, ''), f); else if (/\.url$/i.test(e.name)) put(um, e.name.replace(/\.url$/i, ''), f); } } catch {} };
   roots.forEach(r => walk(r, 0)); lnkMap = map; urlMap = um; lnkAll = all; lnkOk = true; icoBad.clear();
 }
+/* Nowy program widac bez restartu. Windows sam zglasza zmiane w folderach menu Start i nowy pakiet ze Sklepu, wiec w spoczynku nic nie pracuje.
+   Zapas, gdyby zgloszenie przepadlo: otwarcie panelu albo listy A-Z, gdy lista ma ponad 10 minut. */
+let appsAt = 0, appsJob = null, menuT = null;
+function freshApps(age = 600000) {
+  if (appsJob || !appsAt || Date.now() - appsAt < age) return appsJob || Promise.resolve(false);
+  const sig = () => apps.map(a => a.appId + '|' + a.n).sort().join('\n'), was = sig();
+  return appsJob = loadApps().then(() => { if (sig() === was) return false; scanLnks(); recentsCache.t = 0; listSoon(); dlog('lista programow odswiezona: ' + apps.length); if (desk && !desk.isDestroyed()) desk.webContents.send('items'); return true; })
+    .catch(e => { dlog('programy: ' + e.message); return false; }).finally(() => { appsAt = Date.now(); appsJob = null; });
+}
+// instalator zapisuje kilka skrotow naraz, stad chwila zwloki; menu Start dopisuje program z opoznieniem, wiec bez zmiany jest jeszcze jedna proba
+function menuSoon(again = true) { clearTimeout(menuT); const me = menuT = setTimeout(async () => { if (appsJob) return menuSoon(again); if (!await freshApps(0) && again && menuT === me) menuT = setTimeout(() => menuSoon(false), 25000); }, 5000); }
+function menuWatch() {
+  if (!WIN) return; const at = (d, o, hit) => { try { fs.watch(d, o, (ev, n) => { if (ev === 'rename' && hit(String(n || ''))) menuSoon(); }).on('error', e => dlog('menu Start: ' + e.message)); } catch (e) { dlog('menu Start: ' + e.message); } };
+  for (const r of [process.env.APPDATA, process.env.ProgramData]) if (r) at(path.join(r, 'Microsoft', 'Windows', 'Start Menu', 'Programs'), { recursive: true }, n => /\.(lnk|url)$|^$/i.test(n) || !/\.\w{1,4}$/.test(n));
+  if (process.env.LOCALAPPDATA) at(path.join(process.env.LOCALAPPDATA, 'Packages'), {}, () => true);
+}
 let recentsCache = { t: 0, v: [] };
 // programy i ostatnio uzywane z poprzedniego uruchomienia: dock ma zawartosc od pierwszej klatki, a odswiezenie moze poczekac, az komputer skonczy wstawac
 const LISTS = path.join(DATA, 'lists.json'); let listT = null, listLast = '', listsCached = false;
@@ -1295,21 +1312,34 @@ async function pkgDir(pfn) { const get = () => { const d = pkgMap && pkgMap.get(
    Kolejne zrodla, az ktores da prawdziwa ikone. Domyslna ikona Windows liczy sie jak brak: nie zostaje na ekranie ani w pamieci, a powod trafia do okna.log. */
 const imgUrl = img => { if (!img || img.isEmpty()) return ''; const z = img.getSize(); return (Math.max(z.width, z.height) > 96 ? img.resize({ width: 96, quality: 'best' }) : img).toDataURL(); };
 let icoGen = null, icoGenSh = null;
+// maly wzor ikony do porownan: te same ikony z powloki roznia sie czasem pojedynczymi pikselami (inny rozmiar zrodla, nowy proces), wiec rowny tekst PNG nie wystarcza
+const mark16 = u => { const i = nativeImage.createFromDataURL(u); return i.isEmpty() ? null : i.resize({ width: 16, height: 16, quality: 'best' }).toBitmap(); };
 // wzory domyslnych ikon: puste pliki, ktore na pewno wlasnej ikony nie maja
 function blank(ext) { const f = path.join(DATA, 'wzor' + ext); if (!fs.existsSync(f)) { fs.mkdirSync(DATA, { recursive: true }); fs.writeFileSync(f, ''); } return f; }
 async function generic() { return icoGen = icoGen || (async () => { const s = new Set(); for (const x of ['.exe', '.lnk', '.dll', '']) try { const u = imgUrl(await app.getFileIcon(blank(x), { size: 'large' })); if (u) s.add(u); } catch {} return s; })(); }
-async function shellIcon(name) {
-  const ask = async n => { const r = await sysReq('icon p ' + Buffer.from(n, 'utf8').toString('base64'), 8000); return r && r.png ? 'data:image/png;base64,' + r.png : ''; };
-  const u = await ask(name); if (!u) return ''; icoGenSh = icoGenSh || (async () => { const s = new Set(); for (const x of ['.exe', '']) { const g = await ask(blank(x)); if (g) s.add(g); } if (!s.size) icoGenSh = null; return s; })(); return (await icoGenSh).has(u) ? 'domyslna' : u;
+const shellAsk = async n => { const r = await sysReq('icon p ' + Buffer.from(n, 'utf8').toString('base64'), 8000); return r && r.png ? 'data:image/png;base64,' + r.png : ''; };
+// czy to domyslna ikona powloki. again = program, ktory juz raz dostal domyslna: wzory pobierane od nowa, z tej samej chwili co sprawdzana ikona
+async function shellPlain(u, ask, again) {
+  const get = async old => { const l = old ? [...old] : []; for (const x of ['.exe', '']) { const g = await ask(blank(x)), m = g && mark16(g); if (m && !l.some(o => o.equals(m))) l.push(m); } if (!l.length) icoGenSh = null; return l.slice(-12); };
+  icoGenSh = icoGenSh || get(); const m = mark16(u), hit = async () => (await icoGenSh || []).some(g => PKG.near(g, m)); if (!m || await hit()) return true; if (!again) return false; icoGenSh = get(await icoGenSh); return hit();
 }
-async function winIcon(it) {
+async function shellIcon(name, again) {
+  const u = await shellAsk(name); return u && await shellPlain(u, shellAsk, again) ? 'domyslna' : u;
+}
+// ikona folderu (zasob 3) i zwyklego pliku (zasob 2) prosto z biblioteki ikon Windows, jedna na wszystkie; zapas to pytanie powloki o wlasny folder
+let sysIco = {};
+async function sysIcon(dir) {
+  if (sysIco[dir]) return sysIco[dir]; const b = PE.iconOf(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'imageres.dll'), dir ? -3 : -2);
+  return sysIco[dir] = (b && imgUrl(nativeImage.createFromBuffer(b))) || await shellAsk(dir ? DATA : blank(''));
+}
+async function winIcon(it, again) {
   const why = [], ok = (n, u) => { const g = u === 'domyslna'; if (u && !g) return u; why.push(n + (g ? ': domyslna' : ': brak')); return ''; };
   const file = async (f, idx = 0) => { if (/\.ico$/i.test(f)) { let i = nativeImage.createFromPath(f); if (i.isEmpty()) { const b = icoPng(f); if (b) i = nativeImage.createFromBuffer(b); } return imgUrl(i); }
     // ikona wprost z pliku, bo getFileIcon czesci programow daje domyslna. Zasob sieciowy moglby zatrzymac program, wiec tam pyta Windows
     if (/\.(exe|dll|scr|cpl|icl)$|[\\/][^\\/.]+$/i.test(f) && !/^\\\\/.test(f)) { const b = PE.iconOf(f, idx), u = b ? imgUrl(nativeImage.createFromBuffer(b)) : ''; if (u) return u; if (idx) return ''; }
     const u = imgUrl(await app.getFileIcon(f, { size: 'large' })); return (await generic()).has(u) ? 'domyslna' : u; };
   const pack = async (aid, exe) => { const own = PKG.pkgOf(exe), pfn = aid ? aid.split('!')[0].toLowerCase() : own && own.pfn; if (!pfn) return ''; const dir = own && own.pfn === pfn && fs.existsSync(own.dir) ? own.dir : await pkgDir(pfn); for (const f of dir ? PKG.pkgLogo(dir, aid && aid.split('!')[1], exe) : []) { const u = imgUrl(nativeImage.createFromPath(f)); if (u) return u; } return ''; };
-  const steps = async (p, plan) => { for (const x of plan) { const u = x.aid ? await pack(x.aid, '') || await shellIcon('shell:AppsFolder\\' + x.aid) : x.shell ? await shellIcon(p) : await file(x.file, x.idx); if (u && u !== 'domyslna') return u; } return 'domyslna'; };
+  const steps = async (p, plan) => { for (const x of plan) { const u = x.aid ? await pack(x.aid, '') || await shellIcon('shell:AppsFolder\\' + x.aid, again) : x.shell ? await shellIcon(p, again) : await file(x.file, x.idx); if (u && u !== 'domyslna') return u; } return 'domyslna'; };
   const link = p => { try { return shell.readShortcutLink(p); } catch { return null; } }, text = p => { try { return fs.readFileSync(p, 'latin1'); } catch { return ''; } };
   const any = async p => /\.lnk$/i.test(p) ? steps(p, PKG.lnkPlan(link(p), fs.existsSync)) : /\.url$/i.test(p) ? steps(p, PKG.urlPlan(text(p), fs.existsSync)) : file(p);
   const packed = s => /!/.test(s || '') && !/^[A-Za-z]:|^\{/.test(s), T = async (n, f) => { let u = ''; try { u = await f(); } catch (e) { why.push(n + ': ' + String(e.message).slice(0, 60)); return ''; } return ok(n, u); };
@@ -1319,23 +1349,25 @@ async function winIcon(it) {
     if (packed(a.appId)) { const u = await T('pakiet', () => pack(a.appId, '')); if (u) return u; }
     const full = expandKF(a.appId || ''), all = lnkAll.get(fold(a.name || '')) || [], isL = x => /\.(lnk|url)$/i.test(x), cnt = new Set(all.map(x => (/\.lnk$/i.test(x) && (link(x) || {}).target || x).toLowerCase())).size, abs = /^[A-Za-z]:\\/.test(full), viaL = [...new Set([...all, a.path && isL(a.path) ? a.path : ''])].filter(x => x && (/\.lnk$/i.test(x) ? PKG.lnkFits(link(x), full, cnt) : PKG.urlFits(text(x), full, cnt)));
     // dokument albo narzedzie .msc: getFileIcon zna tylko ikone typu pliku, wiec najpierw menu Start
-    if (abs && !/\.exe$/i.test(full) && !viaL.length) { const u = await T('menu Start', () => shellIcon('shell:AppsFolder\\' + a.appId)); if (u) return u; }
+    if (abs && !/\.exe$/i.test(full) && !viaL.length) { const u = await T('menu Start', () => shellIcon('shell:AppsFolder\\' + a.appId, again)); if (u) return u; }
     const p = [...new Set([...viaL, abs && fs.existsSync(full) ? full : '', a.path && !isL(a.path) && !a.path.startsWith('shell:') ? a.path : ''])].filter(Boolean); if (abs && !fs.existsSync(full)) why.push('pliku programu nie ma');
     for (const x of p) { const u = await T(isL(x) ? 'skrot' : 'plik', () => any(x)); if (u) return u; }
-    return a.appId ? T('menu Start', () => shellIcon('shell:AppsFolder\\' + a.appId)) : '';
+    return a.appId ? T('menu Start', () => shellIcon('shell:AppsFolder\\' + a.appId, again)) : '';
   };
   if (it.type === 'app') return { url: await start(it), why };
   if (it.type === 'win') {
     const n = fold(PB.basename(it.exe || '').replace(/\.exe$/i, '')), byN = q => q && apps.find(x => fold(x.n) === q), a = (it.aid && apps.find(x => x.appId.toLowerCase() === it.aid.toLowerCase())) || (it.exe && apps.find(x => expandKF(x.appId).toLowerCase() === it.exe.toLowerCase())) || byN(n) || (!it.exe && byN(fold(it.title || it.name || '')));
     let u = ''; if (it.aid || PKG.pkgOf(it.exe)) u = await T('pakiet', () => pack(it.aid, it.exe));
     if (!u && it.exe) u = await T('plik exe', () => file(it.exe)); else if (!it.exe) why.push('sciezka exe nieznana (system albo administrator)');
-    if (!u && it.aid) u = await T('menu Start', () => shellIcon('shell:AppsFolder\\' + it.aid));
+    if (!u && it.aid) u = await T('menu Start', () => shellIcon('shell:AppsFolder\\' + it.aid, again));
     if (!u && a) u = await start({ name: a.n, appId: a.appId });
-    if (!u && it.h) u = await T('okno', async () => { const r = await sysReq('icon w ' + Number(it.h), 6000); return r && r.png ? 'data:image/png;base64,' + r.png : ''; });
+    if (!u && it.h) u = await T('okno', async () => { const r = await sysReq('icon w ' + Number(it.h), 6000), u = r && r.png ? 'data:image/png;base64,' + r.png : ''; return u && await shellPlain(u, shellAsk, again) ? 'domyslna' : u; });
     return { url: u, why };
   }
   const p = it.path; if (!p || p.startsWith('shell:')) return { url: '', why, skip: true };
-  if (/\.(lnk|url|exe)$/i.test(p)) { const u = await T('plik', () => any(p)); if (u) return { url: u, why }; }
+  // getFileIcon pyta o typ pliku, a folder i plik bez rozszerzenia typu nie maja: wychodzil z tego dysk albo biala kartka
+  if (WIN && (it.type === 'dir' || !path.extname(p))) { const u = await sysIcon(it.type === 'dir'); if (u) return { url: u, why, skip: true }; }
+  if (/\.(lnk|url|exe|ico)$/i.test(p)) { const u = await T('plik', () => any(p)); if (u) return { url: u, why }; }
   return { url: imgUrl(await app.getFileIcon(p, { size: 'large' })), why, skip: true };   // zwykly plik: ikona typu pliku jest wlasciwa
 }
 function iconLog(it, why) {
@@ -1347,7 +1379,7 @@ async function iconFor(it) {
   if (!it || typeof it !== 'object') return ''; const key = [it.type, it.aid || it.appId || it.path || it.key, it.exe || ''].join('|'); if (icoCache.has(key)) return icoCache.get(key);
   const bad = icoBad.get(key); if (bad && Date.now() - bad.t < PKG.retryIn(bad.n)) return ''; if (icoJob.has(key)) return icoJob.get(key);
   const job = (async () => {
-    let r = { url: '', why: [] }; try { r = NAT && (it.type === 'app' || it.type === 'win') ? { url: await NAT.icon(it), why: ['system nie ma ikony'] } : await winIcon(it); } catch (e) { r.why.push(String(e.message).slice(0, 80)); }
+    let r = { url: '', why: [] }; try { r = NAT && (it.type === 'app' || it.type === 'win') ? { url: await NAT.icon(it), why: ['system nie ma ikony'] } : await winIcon(it, !!bad); } catch (e) { r.why.push(String(e.message).slice(0, 80)); }
     if (r.url) { icoCache.set(key, r.url); if (bad && bad.n > 3) winWrite('ikona znaleziona po ' + bad.n + ' probach | ' + (PB.basename(it.exe || '') || PKG.shortPath(it.name, os.homedir()))); icoBad.delete(key); }
     else { const n = (bad ? bad.n : 0) + 1; icoBad.set(key, { n, t: Date.now() }); if (n > 2 && !r.skip && !icoSaid.has(key) && (NAT || lnkOk)) { icoSaid.add(key); iconLog(it, r.why); } }
     return r.url || '';
@@ -1814,7 +1846,7 @@ function ipc() {
     if (r.canceled || !r.filePaths.length) return { n: 0 };
     closePanel(true); const x = await phonePs(['share', r.filePaths[0]], 20000); return { n: x && x.ok ? 1 : 0 };
   });
-  ipcMain.handle('apps:all', async () => (await Promise.race([appsP, new Promise(r => setTimeout(r, 12000))]), apps).map(a => ({ type: 'app', key: 'app:' + a.appId, name: a.n, appId: a.appId })).sort((x, y) => x.name.localeCompare(y.name, 'pl')));
+  ipcMain.handle('apps:all', async () => (freshApps(), await Promise.race([appsP, new Promise(r => setTimeout(r, 12000))]), apps).map(a => ({ type: 'app', key: 'app:' + a.appId, name: a.n, appId: a.appId })).sort((x, y) => x.name.localeCompare(y.name, 'pl')));
   ipcMain.handle('panel:open', (_e, add) => { openPanel(); if (add) setTimeout(() => panel && !panel.isDestroyed() && panel.webContents.send('panel', 'add'), 200); });
   ipcMain.handle('tray', () => trayApps());
   ipcMain.handle('claude:open', () => { closePanel(true); closeTop(true); openClaude(); });
@@ -1882,7 +1914,7 @@ app.whenReady().then(async () => {
   afterDesk(0, () => { createTray(); edgePoll(); isleStart(); if (!cfg.setupDone) openSetup(); if (!firstRun) autoSnap(cfg, 'Przy starcie'); });
   afterDesk(calm ? 1200 : 250, () => { if (!lite()) needPanel(); });
   if (listsCached) appsReady();
-  afterDesk(calm ? (listsCached ? 20000 : 2500) : 400, () => { scanLnks(); loadApps().then(() => { appsLoaded(); listSoon(); Promise.all([refreshWins(), recentApps()]).catch(() => {}).then(() => { if (desk && !desk.isDestroyed()) desk.webContents.send('items'); });
+  afterDesk(calm ? (listsCached ? 20000 : 2500) : 400, () => { scanLnks(); loadApps().then(() => { appsLoaded(); appsAt = Date.now(); menuWatch(); listSoon(); Promise.all([refreshWins(), recentApps()]).catch(() => {}).then(() => { if (desk && !desk.isDestroyed()) desk.webContents.send('items'); });
     if (firstRun) { dlog('pierwszy start: programow ' + apps.length); const sc = suggestShortcuts(apps); setCfg({ ...(sc.length && !cfg.shortcuts.length ? { shortcuts: sc } : {}), ...(hasClaude() ? { layout: presetLayout(cfg.preset) } : {}) }); } }); });
   afterDesk(calm ? 5000 : 900, () => { glassLive(); mediaSync(); pollClaude(true); setInterval(pollClaude, lite() ? 30000 : 15000); });
   afterDesk(calm ? 45000 : 6000, () => { needIndex(); setInterval(startIndex, 45 * 60 * 1000); if (cfg.autostart) bootAuto(); if (!lite()) startSysd(), sysIdle(); });

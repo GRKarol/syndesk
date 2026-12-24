@@ -33,3 +33,6 @@ test('ikony: skrot o tej samej nazwie musi prowadzic do tego samego programu', (
   assert.ok(K.lnkFits(L('C:\\x\\Update.exe'), 'com.squirrel.X.X', 1, env)); assert.ok(!K.lnkFits(L('C:\\x\\Update.exe'), 'com.squirrel.X.X', 2, env)); assert.ok(K.lnkFits(null, 'C:\\a.exe', 1, env));
   const u = '[InternetShortcut]\r\nURL=steam://rungameid/1\r\n'; assert.ok(K.urlFits(u, 'steam://rungameid/1', 2)); assert.ok(!K.urlFits(u, 'steam://rungameid/2', 1)); assert.ok(K.urlFits(u, 'Gra', 1)); assert.ok(!K.urlFits(u, 'C:\\a.exe', 1));
 });
+test('ikony: domyslna rozpoznana mimo drobnych roznic, inna ikona nie', () => {
+  const a = Buffer.alloc(1024, 120), b = Buffer.from(a.map((x, i) => x + (i % 3))), c = Buffer.from(a); c.fill(220, 0, 256); assert.ok(K.near(a, b)); assert.ok(!K.near(a, c)); assert.ok(!K.near(a, null)); assert.ok(!K.near(a, Buffer.alloc(4)));
+});

@@ -172,7 +172,7 @@ const DEFAULTS = {
   lang: DEFAULT_LANG, city: '', hideIcons: true, hideTaskbar: true, edgeOpen: true, autostart: false, lockSync: false, shortcuts: [],
   show: { weather: true, visualizer: false, bar: true, sysinfo: false, player: true, claude: true, dock: true },
   ui: DEFAULT_UI, anim: DEFAULT_ANIM, layout: null, layoutAt: null, markets: ['btc', 'eth', '^spx', 'xauusd', 'usdpln', 'eurpln'], notifHidden: [], notifClear: 0, notify: NT.DEFAULT, lockWall: '', cursor: 'win',
-  h12: false, tempF: false, weekSun: false, note: '', wallsV: 0, cursorLook: false,
+  h12: false, tempF: false, weekSun: false, note: '', wallsV: 0, updateCheck: true, updateSeen: '', cursorLook: false,
   keys: HK.DEFAULTS, places: [], placesOff: [], iconOver: {}, curtain: true, setupDone: true, perf: 'auto', depthAuto: true
 };
 
@@ -402,6 +402,8 @@ function setCfg(patch) {
     if (own && patch.wallpaper && patch.wallpaper !== cfg.wallpaper && !(u.accent && u.accent.look)) patch.ui = { ...u, accent: { mode: 'wall', ...(u.accent || {}), look: '' }, ...(u.text ? {} : { text: 'auto' }) };
     else if (own && u.accent && u.accent.look === undefined) patch.ui = { ...u, accent: { ...u.accent, look: '' } };
   }
+  if (patch.updateCheck === true && cfg.updateCheck === false) setTimeout(() => updateTick(true), 0);
+  if (patch.updateCheck === false) upd = null;
   if (patch.keys) patch.keys = HK.merge({ ...cfg.keys, ...patch.keys });
   if (patch.show) patch.show = { ...cfg.show, ...patch.show };
   if (patch.ui) patch.ui = mergeUi(cfg.ui, patch.ui);
@@ -1616,7 +1618,21 @@ function notifyChanged(old) {
   isl.filter(i => n.on && (i.kind !== 'toast' || (n.windows && NT.allowed(n, i.aid))));
   isleEnv(); battSync();
 }
+/* nowsza wersja na GitHubie: przy starcie i raz na dobe (godzinny zegar, bo po uspieniu dlugie zegary sie spozniaja) */
+let upd = null, updAt = 0;
+async function updateTick(force) {
+  if (cfg.updateCheck === false) { upd = null; return; }
+  if (!force && Date.now() - updAt < 24 * 3600e3) return; updAt = Date.now();
+  const r = await require('./update').check(require('./package.json').version); if (r === undefined) return; upd = r;
+  if (settings && !settings.isDestroyed()) settings.webContents.send('panel', 'update');
+  // o kazdej wersji wyspa mowi raz; w Ustawieniach linia zostaje do aktualizacji
+  if (!r || cfg.updateSeen === r.version || !isleOn()) return;
+  await islePush([{ kind: 'self', key: 'update' + r.version, app: 'SynDesk', url: r.url, title: tl('Jest nowa wersja SynDesk ', 'SynDesk update available: ') + r.version, body: tl('Kliknij, żeby otworzyć stronę z pobraniem.', 'Click to open the download page.'), t: Date.now() }]);
+  cfg.updateSeen = r.version; saveCfg();
+}
+const openRelease = () => { if (upd) shell.openExternal(upd.url).catch(e => dlog('strona wydania: ' + e.message)); };
 function isleStart() {
+  setTimeout(() => updateTick(true), 8000); setInterval(updateTick, 3600e3);
   saverStart();
   try { const j = JSON.parse(fs.readFileSync(BATT_FILE, 'utf8')); battery = new NT.Battery(j.fired); battOpen = j.open && j.open.level ? j.open : null; } catch {}
   const it = () => { isleTick(); setTimeout(it, !isl.active ? 700 : isl.mode === 'hidden' ? 300 : 60); }; it(); setInterval(pollToasts, 3000); setInterval(pollBattery, BATT_SIM !== undefined ? 500 : W ? 20000 : 60000); setTimeout(pollBattery, BATT_SIM !== undefined ? 1500 : 8000);
@@ -1629,8 +1645,10 @@ function isleIpc() {
   ipcMain.on('isle:do', (e, a, k) => { if (!mine(e)) return;
     if (a === 'open') isl.open(); else if (a === 'close') isl.close(); else if (a === 'clear') { notifClear(); return; }
     else if (a === 'settings') { isl.close(); openSettings('notify'); }
-    else if (a === 'go') { const it = isl.hist.find(i => i.key === k); if (!it) return; isl.close(); isl.drop(k); if (it.kind === 'batt') openPane('ms-settings:powersleep'); else if (it.appId) launchApp(it.appId); }
+    else if (a === 'go') { const it = isl.hist.find(i => i.key === k); if (!it) return; isl.close(); isl.drop(k); if (it.url) openRelease(); else if (it.kind === 'batt') openPane('ms-settings:powersleep'); else if (it.appId) launchApp(it.appId); }
     isleSend(); });
+  ipcMain.handle('update:info', () => ({ current: require('./package.json').version, next: upd ? upd.version : '' }));
+  ipcMain.handle('update:open', () => openRelease());
   ipcMain.on('isle:seen', () => { isl.seen(); isleSend(); });
   ipcMain.handle('isle:count', () => isleOn() ? isl.unread : 0);
   ipcMain.handle('notify:info', async () => { const r = await readToasts(), n = seenApps || {}, keys = [...new Set([...Object.keys(n), ...Object.keys(cfg.notify.apps)])];

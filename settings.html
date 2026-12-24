@@ -153,6 +153,8 @@
 <div id="snapList"></div>
 
 <h2>System</h2>
+<div class="row"><div>Sprawdzaj nowe wersje<small>Przy starcie i raz na dobę pyta GitHuba o ostatnie wydanie. Nic o Tobie nie wysyła i sam niczego nie pobiera.</small></div><label class="sw"><input type="checkbox" id="updateCheck"><i></i></label></div>
+<div class="row"><div id="upTxt"></div><button class="g" id="upGo" style="display:none">Otwórz stronę wydania</button></div>
 <div class="row"><div>Ukryj pasek zadań Windows<small>Znika całkiem. Zastępuje go pasek boczny po lewej. Wraca po wyłączeniu SynDesk</small></div><label class="sw"><input type="checkbox" id="hideTaskbar"><i></i></label></div>
 <div class="row"><div>Pasek boczny wysuwa się po najechaniu na lewą krawędź<small>Wyłącz, jeśli ma się otwierać tylko skrótem klawiszowym</small></div><label class="sw"><input type="checkbox" id="edgeOpen"><i></i></label></div>
 <div class="row"><div>Ukryj ikony pulpitu<small>Wracają po wyłączeniu SynDesk lub zamknięciu</small></div><label class="sw"><input type="checkbox" id="hideIcons"><i></i></label></div>
@@ -218,6 +220,7 @@ function sync() {
   api.lockUrl().then(u => $('lockPrev').style.backgroundImage = u ? `url("${u}")` : '');
   $('curtain').checked = cfg.curtain !== false; $('depthAuto').checked = cfg.depthAuto !== false;
   { const N = cfg.notify; for (const k of ['on', 'battery', 'windows', 'hideText']) $('n_' + k).checked = N[k]; if (document.activeElement !== $('n_levels')) $('n_levels').value = N.levels.join(', '); $('n_secs').value = N.secs; $('n_secs').style.setProperty('--p', (N.secs - 3) / 17 * 100 + '%'); $('v_secs').textContent = N.secs + ' s'; $('nBox').style.display = N.on ? '' : 'none'; $('nNew').querySelectorAll('button').forEach(b => b.classList.toggle('on', (b.dataset.v === '1') === N.newApps)); renderNotify(); }
+  $('updateCheck').checked = cfg.updateCheck !== false; renderUpdate();
   renderWalls(); renderPresets(); renderClock(); renderSc(); renderPlaces(); renderKeys(); retheme();
 }
 let ntKey = '';
@@ -251,6 +254,9 @@ function renderSc() {
 /* zegar: galeria i ustawienia pierwszego zegara z pulpitu, przy kilku zegarach mozna wybrac ktory */
 let ckKey = '', ckId = '', ckWx = null; const DN = { pl: { d3: ['NIE','PON','WTO','ŚRO','CZW','PIĄ','SOB'], dl: ['niedziela','poniedziałek','wtorek','środa','czwartek','piątek','sobota'], d2: ['nie','pon','wto','śro','czw','pią','sob'], m: ['stycznia','lutego','marca','kwietnia','maja','czerwca','lipca','sierpnia','września','października','listopada','grudnia'], ms: ['sty','lut','mar','kwi','maj','cze','lip','sie','wrz','paź','lis','gru'] },
   en: { d3: ['SUN','MON','TUE','WED','THU','FRI','SAT'], dl: ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'], d2: ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'], m: ['January','February','March','April','May','June','July','August','September','October','November','December'], ms: ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'] } };
+async function renderUpdate() {
+  const u = await api.updateInfo(); $('upTxt').textContent = u.next ? L2('Jest nowa wersja: ', 'New version available: ') + u.next + L2(' (masz ', ' (you have ') + u.current + ')' : L2('Wersja ', 'Version ') + u.current; $('upGo').style.display = u.next ? '' : 'none';
+}
 async function renderClock() {
   const l = (cfg.layout || []).filter(w => w.type === 'clock'), w = l.find(x => x.id === ckId) || l[0], u = await api.wallUrl(), k = JSON.stringify([l, w && w.id, u, cfg.lang, cfg.h12, cfg.weekSun, cfg.depthAuto, cfg.layoutAt]); if (k === ckKey) return; ckKey = k;
   $('ckNone').style.display = w ? 'none' : ''; $('ckBox').style.display = w ? '' : 'none'; if (!w) return; ckId = w.id; const at = cfg.layoutAt || { w: 1920, h: 1080 };
@@ -296,7 +302,7 @@ function buildNav() { const h = [...document.querySelectorAll('h2')]; $('nav').i
   $('nNew').querySelectorAll('button').forEach(b => b.onclick = () => api.setCfg({ notify: { newApps: b.dataset.v === '1' } }));
   $('nT1').onclick = () => api.notifyTest('self'); $('nT2').onclick = () => api.notifyTest('batt'); $('nT3').onclick = () => api.notifyTest('batt5');
   // drugi raz po chwili: miniatury presetow i tapety dorysowuja sie wyzej i spychaja sekcje w dol
-  api.onPanel(s => { const el = s.startsWith('goto:') && $('s-' + s.slice(5)); if (!el) return; el.scrollIntoView(); const y = scrollY; setTimeout(() => { if (Math.abs(scrollY - y) < 5) el.scrollIntoView(); }, 700); }); setInterval(() => { if (!document.hidden && cfg.notify.on) renderNotify(true); }, 15000);
+  api.onPanel(s => { if (s === 'update') return renderUpdate(); const el = s.startsWith('goto:') && $('s-' + s.slice(5)); if (!el) return; el.scrollIntoView(); const y = scrollY; setTimeout(() => { if (Math.abs(scrollY - y) < 5) el.scrollIntoView(); }, 700); }); setInterval(() => { if (!document.hidden && cfg.notify.on) renderNotify(true); }, 15000);
   $('enabled').onchange = e => api.setCfg({ enabled: e.target.checked });
   $('upSave').onclick = async () => { const n = $('upName').value.trim(); if (!n) { $('upName').focus(); return; } await api.presetSave(n); $('upName').value = ''; renderPresets(true); };
   $('upName').onkeydown = e => { if (e.key === 'Enter') $('upSave').click(); };
@@ -305,6 +311,8 @@ function buildNav() { const h = [...document.querySelectorAll('h2')]; $('nav').i
   $('keyReset').onclick = async () => { recErr = {}; await startRec(''); await api.keysReset(); renderKeys(); };
   for (const k of ['h12', 'tempF', 'weekSun']) $(k).onchange = e => api.setCfg({ [k]: e.target.checked }); $('note').oninput = e => later('note', () => api.setCfg({ note: e.target.value }), 400);
   $('spot').onclick = async e => { const b = e.target, r = await api.placeClock(); b.textContent = T(...({ ok: ['Gotowe', 'Done'], wait: ['Jeszcze liczę, spróbuj za chwilę', 'Still working, try again soon'] }[r] || ['Brak dobrego miejsca', 'No good spot'])); setTimeout(() => { b.textContent = T('Ustaw zegar', 'Place the clock'); }, 3000); };
+  $('updateCheck').onchange = e => api.setCfg({ updateCheck: e.target.checked });
+  $('upGo').onclick = () => api.updateOpen();
   $('depthAuto').onchange = e => api.setCfg({ depthAuto: e.target.checked });
   $('curtain').onchange = e => api.setCfg({ curtain: e.target.checked });
   for (const k of ['alpha','blur','sheen','lens','sat']) $('g_' + k).oninput = e => later('g' + k, () => api.setCfg({ ui: { glass: { [k]: +e.target.value } } }), k === 'blur' || k === 'sat' ? 250 : 90);

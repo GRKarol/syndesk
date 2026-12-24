@@ -158,9 +158,9 @@ const PLUS=n=>svg(n).replace('M6 6l12 12M18 6L6 18','M12 5v14M5 12h14');
 let wallU='';const clockX=()=>({en:LANG==='en',h12:cfg&&cfg.h12,sun:cfg&&cfg.weekSun,N:dn(),wx,deg,wxText});
 const tickClock=(el,w)=>SynClock.tick(el,w,clockX()),tickAll=()=>document.querySelectorAll('.w[data-t=clock]').forEach(el=>{const w=wget(el.dataset.id);if(w)tickClock(el,w)});
 const wxOf=w=>String((w.o||{}).city||'').trim();
-function drawWx(){const many=L().filter(w=>w.type==='weather').length>1;document.querySelectorAll('.w[data-t=weather]').forEach(el=>{const e=el.querySelector('.wx'),w=wget(el.dataset.id);if(!e||!w)return;const own=wxOf(w),d=wxC[own];
+function drawWx(noFit){const many=L().filter(w=>w.type==='weather').length>1;document.querySelectorAll('.w[data-t=weather]').forEach(el=>{const e=el.querySelector('.wx'),w=wget(el.dataset.id);if(!e||!w)return;const own=wxOf(w),d=wxC[own];
   if(d&&d.missing){e.innerHTML=CLOUD+`<div><small class="wxc">${esc(own||d.city)}</small><small>${T('Nie znam takiego miasta','City not found')}</small></div>`;return}
-  e.innerHTML=d?CLOUD+`<div>${own||many?`<small class="wxc">${esc(d.city||own)}</small>`:''}<b>${deg(d.temp)}°</b><small><span class="up">↑${deg(d.hi)}°</span> <span class="dn">↓${deg(d.lo)}°</span></small><small>${WXT(d.code)}</small></div>`:''});if(cfg&&!dg&&Object.keys(wxC).length)fit()}
+  e.innerHTML=d?CLOUD+`<div>${own||many?`<small class="wxc">${esc(d.city||own)}</small>`:''}<b>${deg(d.temp)}°</b><small><span class="up">↑${deg(d.hi)}°</span> <span class="dn">↓${deg(d.lo)}°</span></small><small>${WXT(d.code)}</small></div>`:CLOUD+`<div>${own?`<small class="wxc">${esc(own)}</small>`:''}<b>…</b></div>`});if(cfg&&!dg&&!noFit&&Object.keys(wxC).length)fit()}
 const N=56;let waveKey='';
 const waveHtml=()=>'<div class="wave">'+'<i></i>'.repeat(N)+'</div>';
 function hash(s){let h=2166136261;for(const c of s){h^=c.charCodeAt(0);h=Math.imul(h,16777619)}return h>>>0}
@@ -362,15 +362,19 @@ const styleOf=w=>SynClock.st(w.o),rectOf=id=>{const e=document.querySelector(`.w
 // zmiana samego stylu jednego zegara (z ustawien): reszta ukladu musi byc identyczna, wtedy pulpit poprawia jego miejsce
 function onlyStyle(a,b){if(!a||!b||a.length!==b.length)return null;let f=null;for(let i=0;i<a.length;i++){if(JSON.stringify(a[i])===JSON.stringify(b[i]))continue;const p=a[i],q=b[i];if(f||p.id!==q.id||q.type!=='clock'||p.type!=='clock'||p.x!==q.x||p.y!==q.y||(p.s||1)!==(q.s||1)||styleOf(p)===styleOf(q))return null;f=q}return f}
 function render(){
-  const st=$('stage');ro.disconnect();st.innerHTML='<div id="fg"></div>';waveKey='';
+  const st=$('stage');ro.disconnect();waveKey='';if(!$('fg'))st.innerHTML='<div id="fg"></div>';
+  // zostaje to, co ma ten sam typ i te same opcje: bez mrugania i bez gubienia pogody czy wykresow przy zmianie czegos obok
+  const keyW=w=>JSON.stringify([w.id,w.type,w.o||{}]),keep=new Map([...st.querySelectorAll(':scope>.w')].map(e=>[e._key,e])),want=new Set(L().map(keyW));
+  keep.forEach((e,k)=>{if(!want.has(k))e.remove()});
   for(const w of L()){
-    const el=document.createElement('div');el.className='w';el.dataset.id=w.id;el.dataset.t=w.type;
+    const old=keep.get(keyW(w));if(old&&old.isConnected){ro.observe(old.firstChild);continue}
+    const el=document.createElement('div');el.className='w';el._key=keyW(w);el.dataset.id=w.id;el.dataset.t=w.type;
     const oo=w.o||{};if(oo.bg&&oo.bg!=='glass')el.classList.add('bg-'+oo.bg);if(oo.ac&&ACC[oo.ac]){el.style.setProperty('--acc',ACC[oo.ac]);el.style.setProperty('--acc2',ACC[oo.ac]);el.style.setProperty('--acc3',ACC[oo.ac])}if(w.type==='wave'&&oo.wh)el.dataset.wh=oo.wh;if(oo.ac&&ACC[oo.ac])el.classList.add('hasac');
     let body=(HTML[w.type]||(()=>''))(w);if(bare(w)&&(oo.bg==='glass'||oo.bg==='dark'))body=`<div class="plate glass sm" data-acc="1">${body}</div>`;
     el.innerHTML=`<div class="wc">${body}</div><div class="ed"><div class="btn" data-ed="min">${svg('x').replace('M6 6l12 12M18 6L6 18','M5 12h14')}</div><div class="btn" data-ed="plus">${PLUS('x')}</div><div class="btn" data-ed="opt">${svg('gear')}</div><div class="btn" data-ed="del">${svg('x')}</div></div>`;
     st.appendChild(el);ro.observe(el.firstChild)}
   tickAll();schedTick();waveSync();
-  drawFg();drawWx();drawMk();drawSc();drawCal();drawWorld();drawNote();paintCl();renderMedia();buildItems();perfTick();fit();
+  drawFg();drawWx(true);drawMk();drawSc();drawCal();drawWorld();drawNote();paintCl();renderMedia();buildItems();perfTick();fit();
   setTimeout(layoutGlassForce,30);setTimeout(layoutGlassForce,400)}
 // zegar za pierwszym planem: maska z pakietu dziala tylko z tapeta, do ktorej powstala, i tylko bez przesuniecia calej sceny
 // Maski liczy program (depth.js) albo sa z pakietu. Tu decydujemy, czy zegar dalej da sie odczytac; jesli nie, zostaje z przodu.
@@ -574,7 +578,7 @@ function closePop(){$('pop').classList.remove('on')}
 let tickT=0;function schedTick(){clearTimeout(tickT);const anySec=L().some(w=>(w.type==='clock'||w.type==='world')&&(w.o||{}).sec),d=new Date();
   tickT=setTimeout(()=>{tickAll();drawWorld();drawCal();schedTick();const mn=new Date().getMinutes();if(mn!==fgMin){fgMin=mn;drawFg()}},anySec?1000-d.getMilliseconds():(60-d.getSeconds())*1000-d.getMilliseconds()+30)}
 async function refreshWx(){const want=new Set(L().filter(w=>w.type==='weather').map(wxOf));if(L().some(w=>w.type==='clock'&&SynClock.S[SynClock.st(w.o)].wx&&(w.o||{}).wx!==false))want.add('');if(!want.size)return;
-  await Promise.all([...want].map(async c=>{const d=await api.weather(c);if(d)wxC[c]=d;else delete wxC[c]}));wx=wxC['']&&!wxC[''].missing?wxC['']:null;drawWx();tickAll()}
+  await Promise.all([...want].map(async c=>{const d=await api.weather(c);if(d)wxC[c]=d}));wx=wxC['']&&!wxC[''].missing?wxC['']:null;drawWx();tickAll()}
 window.onLang=()=>{if(!cfg)return;tickAll();drawWx();drawCal();drawWorld();drawNote()};
 bindClaude(paintCl);
 api.onMedia(m=>{media=m||{ok:false};mediaAt=Date.now();renderMedia()});api.media().then(m=>{media=m||{ok:false};mediaAt=Date.now();renderMedia()});

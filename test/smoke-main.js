@@ -13,7 +13,7 @@ const log = () => { try { return fs.readFileSync(path.join(DATA, 'debug.log'), '
 const shot = async n => { try { const w = win(n); if (w) fs.writeFileSync(path.join(OUT, n.replace('.html', '') + '.png'), (await Promise.race([w.webContents.capturePage(), sleep(8000).then(() => null)])).toPNG()); } catch (e) { console.log('zrzut ' + n + ': ' + e.message); } };
 // pogoda bez sieci: dwa miasta o roznych temperaturach
 const realFetch = global.fetch;
-global.fetch = async (u, o) => { const q = new URL(String(u)); if (!/open-meteo|ipwho/.test(q.hostname)) return realFetch(u, o); const n = (q.searchParams.get('name') || '').toLowerCase(), lat = +q.searchParams.get('latitude');
+global.fetch = async (u, o) => { const q = new URL(String(u)); if (q.hostname === 'api.github.com') return { ok: true, json: async () => ({ tag_name: 'v9.0.0', html_url: 'https://github.com/GRKarol/syndesk/releases/tag/v9.0.0' }) }; if (!/open-meteo|ipwho/.test(q.hostname)) return realFetch(u, o); const n = (q.searchParams.get('name') || '').toLowerCase(), lat = +q.searchParams.get('latitude');
   return { json: async () => q.hostname === 'ipwho.is' ? { success: true, latitude: 52, longitude: 21, city: 'Warszawa' } : n ? { results: [{ id: n, name: n, latitude: n === 'tokio' ? 35 : 40, longitude: 0 }] } : { current: { temperature_2m: lat, weather_code: 1 }, daily: { temperature_2m_max: [lat], temperature_2m_min: [lat] } } }; };
 app.whenReady().then(async () => {
   try {
@@ -59,10 +59,17 @@ app.whenReady().then(async () => {
     const h = async () => js('desk.html', "[...document.querySelectorAll('.wave i')].reduce((a,e)=>a+parseFloat(e.style.height||0),0)");
     await js('desk.html', "window.tone=new AudioContext();window.gain=tone.createGain();{const o=tone.createOscillator(),d=tone.createMediaStreamDestination();o.type='sawtooth';o.frequency.value=220;o.connect(gain).connect(d);o.start();gain.gain.value=.5;tone.resume();waveUse(d.stream)}1"); await sleep(900); const loud = await h(); await shot('desk.html'); await js('desk.html', 'gain.gain.value=.004;1'); await sleep(900); const soft = await h(); await js('desk.html', 'gain.gain.value=0;1'); await sleep(900); const mute = await h();
     ok('fala idzie za glosnoscia', loud > soft * 1.2 && soft > mute && mute <= 56 * 3 + 1, [loud, soft, mute].join(' ')); await js('desk.html', 'waveStop();tone.close();1');
+    // zmiana czegokolwiek obok nie moze ruszyc pogody: ten sam element, ani przez chwile pusty
+    await lay([{ id: 'p', type: 'weather', x: 5, y: 8, s: 1, o: { city: 'Tokio' } }, { id: 'n', type: 'note', x: 60, y: 8, s: 1, o: {} }]);
+    await js('desk.html', "window.el=document.querySelector('.w[data-id=p]');window.empty=0;new MutationObserver(()=>{const e=document.querySelector('.w[data-id=p] .wx');if(!e||!/35/.test(e.textContent))empty++}).observe(document.getElementById('stage'),{subtree:true,childList:true,characterData:true});1");
+    for (const p of ["{note:'x'}", "{h12:true}", "{dim:0.4}", "{layout:[...cfg.layout,{id:'cal',type:'cal',x:80,y:50,s:1,o:{}}],layoutAt:cfg.layoutAt}", "{layout:cfg.layout.map(w=>w.id==='n'?{...w,o:{bg:'dark'}}:w),layoutAt:cfg.layoutAt}", "{lang:'pl'}"]) { await js('desk.html', `api.setCfg(${p});1`); await sleep(700); }
+    const k = await js('desk.html', "[el===document.querySelector('.w[data-id=p]'),empty,document.querySelectorAll('.w').length]"); ok('pogoda nie mruga i nie znika przy zmianach', k[0] && k[1] === 0 && k[2] === 3, JSON.stringify(k)); await js('desk.html', "api.setCfg({h12:false});1");
+    ok('aktualizacje: wyspa i ustawienia', await until(() => { try { return JSON.parse(fs.readFileSync(path.join(DATA, 'config.json'), 'utf8')).updateSeen === '9.0.0'; } catch { return false; } }, 5000), 'brak updateSeen');
     const still = [];
     for (const id of require('../clock').LIST.map(x => x.id)) { await lay([{ id: 'c', type: 'clock', x: 30, y: 20, s: 1, o: { style: id, sec: true } }]); const snap = () => js('desk.html', "(e=>e.innerHTML)(document.querySelector('.w[data-id=c] .ck'))"), a = await snap(); await sleep(1150); if (a === await snap()) still.push(id); }
     ok('zegary: kazdy styl pokazuje idace sekundy', !still.length, still.join(' '));
-    await js('panel.html', 'api.openSettings();1'); await until(() => win('settings.html'), 8000); await sleep(2500); ok('ustawienia', (await js('settings.html', "document.querySelectorAll('.row').length")) > 20); await shot('settings.html'); await shot('desk.html');
+    await js('panel.html', 'api.openSettings();1'); await until(() => win('settings.html'), 8000); await sleep(2500);
+    ok('ustawienia: linia o nowej wersji', await js('settings.html', "/9\\.0\\.0/.test(document.getElementById('upTxt').textContent)&&document.getElementById('upGo').style.display!=='none'")); ok('ustawienia', (await js('settings.html', "document.querySelectorAll('.row').length")) > 20); await shot('settings.html'); await shot('desk.html');
     if (process.platform === 'win32') { await js('panel.html', 'api.setCfg({hideTaskbar:true});1'); ok('Windows: pomocnik pilnuje paska', await until(() => { try { return /start --guard/.test(fs.readFileSync(path.join(DATA, 'boot.log'), 'utf8')); } catch { return false; } }, 25000), log()); ok('Windows: koffi', /koffi=ok/.test(log()), log()); await sleep(2000); }
     ok('bez bledow w oknach', !errs.length, errs.join('\n')); ok('bez bledow w programie', !/ (MAIN|REJ) /.test(log()), log());
   } catch (e) { ok('przebieg', false, e.stack); }

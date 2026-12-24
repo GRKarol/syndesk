@@ -80,6 +80,7 @@ Settings > System. Off by default. When on, Windows starts SynDesk instead of Ex
 No account, no telemetry, no ads. The only network traffic is:
 
 - weather: open-meteo.com, and if you do not enter a city, also ipwho.is (approximate location from your IP address),
+- update check: api.github.com, the latest release of GRKarol/syndesk, on start and once a day (can be turned off in Settings; nothing about you is sent and nothing is downloaded),
 - prices: Yahoo Finance and CoinGecko,
 - cover art, when the player does not provide it: title and artist go to the iTunes search.
 

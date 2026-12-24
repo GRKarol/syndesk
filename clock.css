@@ -73,3 +73,6 @@
 /* jasna tapeta: akcent przyciemniony; ciemna: delikatny cien pod malymi napisami */
 body.dk .ckn{--c2x:var(--c2,color-mix(in srgb,var(--acc,#8ab4ff) 58%,#10121a))}body:not(.dk) .ckn .cap{text-shadow:0 0 .5em rgba(0,0,0,.45),0 .05em .15em rgba(0,0,0,.35)}.c-seg .cap{text-shadow:none!important}
 .c-arc.sec .n{font-size:8em}.c-day.sec .n{font-size:6.4em}.c-week.sec .n{font-size:9.4em}.c-day .cap{padding-left:1em}
+/* sekundy w stylach z duzymi cyframi: male, pod spodem albo obok */
+.ckn .ssm{display:block;font-size:4.2em;font-weight:var(--fw,600);line-height:1.1;letter-spacing:0;opacity:.9;text-shadow:0 1px 6px rgba(0,0,0,.45)}.ckn .hm>.ssm{margin-left:.5em}.c-tiles .ssm,.c-lock .ssm,.c-ice .ssm,.c-text .ssm{margin-top:.2em;text-align:center}
+.ck-stack .time b+b+b,.ck.stk .time>b+b+b{font-size:.4em;line-height:1.2;opacity:.75}

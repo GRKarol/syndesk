@@ -21,17 +21,18 @@ window.SynIcons = (() => {
   const COLORS = ['acc', '#f2f2f2', '#ffd9d0', '#ff8f8f', '#ffb86b', '#ffe27a', '#b9f27c', '#7de8c0', '#8cc4ff', '#b49cff', '#ffa8dc', '#2a2d3a'];
   const LET = ['#ffd9d0', '#cfe8ff', '#d9f5c3', '#fff0b8', '#e6d4ff', '#c4f3e6', '#ffd0ea'];
   const e = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const tint = s => LET[[...String(s || '?')].reduce((a, c) => a + c.charCodeAt(0), 0) % LET.length], letter = s => e((String(s || '').replace(/^[^\p{L}\p{N}]+/u, '')[0] || '?').toUpperCase());
+  const tint = s => LET[[...String(s || '?')].reduce((a, c) => a + c.charCodeAt(0), 0) % LET.length];
   const sv = n => `<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${S[n]}</svg>`;
   const ink = c => c === 'acc' ? 'var(--onacc,#101118)' : c === '#2a2d3a' ? '#f2f2f2' : '#14161f', bgOf = c => c === 'acc' ? 'var(--acc)' : c, okC = c => COLORS.includes(c) ? c : 'acc';
   const files = new Map(), steps = new Map(), reg = new Map(); let n = 0;
   const T2 = (a, b) => document.documentElement.lang === 'en' ? b : a;
   const keyOf = it => 'n:' + String((it.type === 'win' ? it.sub : it.name) || it.name || '').toLowerCase();
-  // s = skrot {name, steps, icon}. Bez ikony: ikona programu z kroku "app", a jak go nie ma, litera
+  // s = skrot {name, steps, icon}. Bez ikony: ikona programu z kroku "app", a jak go nie ma, znak pierwszego kroku
+  const glyph = s => { const k = (/^\s*(\w+)/.exec(s.steps || '') || [])[1]; return S[{ url: 'globe', web: 'globe', folder: 'folder', file: 'box', cmd: 'gear' }[k]] ? { url: 'globe', web: 'globe', folder: 'folder', file: 'box', cmd: 'gear' }[k] : S.box ? 'box' : Object.keys(S)[0]; };
   function html(s) {
     const ic = s.icon;
     if (ic && ic.t === 'set' && S[ic.n]) return `<div class="ic" style="background:${bgOf(okC(ic.c))};color:${ink(okC(ic.c))}">${sv(ic.n)}</div>`;
-    const id = 'si' + (++n); reg.set(id, s); queueMicrotask(schedule); return `<div class="ic" data-si="${id}" style="background:${tint(s.name)}">${letter(s.name)}</div>`;
+    const id = 'si' + (++n); reg.set(id, s); queueMicrotask(schedule); return `<div class="ic" data-si="${id}" style="background:${tint(s.name)};color:#14161f">${sv(glyph(s))}</div>`;
   }
   let sch = false; function schedule() { if (sch) return; sch = true; setTimeout(() => { sch = false; document.querySelectorAll('[data-si]').forEach(fill); reg.clear(); }, 0); }
   const put = (el, url) => { if (url && el.isConnected) { el.classList.add('has'); el.style.background = ''; el.innerHTML = `<img src="${url}">`; } };

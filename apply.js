@@ -4,7 +4,7 @@ const HK = require('./hotkeys'), PR = require('./presets'), CK = require('./cloc
 const T = 'boolean', ACC = ['theme', 'white', 'mint', 'amber', 'rose', 'sky', 'violet'], BG = ['glass', 'clear', 'dark'];
 const WIDGETS = {
   clock: { style: CK.LIST.map(s => s.id), font: Object.keys(CK.FONTS), w: [200, 300, 400, 500, 600, 700, 800, 900], color: 'color', c2: 'hex', grad: T, op: 'pct', lay: ['row', 'stack'], wx: T, al: ['left', 'center', 'right'], depth: T, date: T, day: T, sec: T },
-  weather: { al: ['left', 'right'] }, wave: { wh: ['m', 's', 'l'] }, music: {}, claude: {}, shortcuts: {}, cal: {}, note: {},
+  weather: { al: ['left', 'right'], city: 'city' }, wave: { wh: ['m', 's', 'l'] }, music: {}, claude: {}, shortcuts: {}, cal: {}, note: {},
   dock: { style: ['flow', 'row', 'grid'] }, perf: { cpu: T, gpu: T, ram: T, disk: T }, market: { sym: 'sym' }, world: { tz: 'tz', sec: T }
 };
 const ONE = ['dock', 'music', 'claude', 'wave', 'shortcuts', 'note'];
@@ -13,7 +13,7 @@ const tzOk = z => { try { return typeof z === 'string' && !!new Intl.DateTimeFor
 const str = (v, n) => typeof v === 'string' ? v.replace(/[\u0000-\u0009\u000b-\u001f]/g, '').slice(0, n) : null, num = (v, a, b) => typeof v === 'number' && Number.isFinite(v) ? Math.min(b, Math.max(a, v)) : null;
 const hexOk = v => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
 const obj = v => v && typeof v === 'object' && !Array.isArray(v);
-function check(v, rule) { return rule === T ? typeof v === T : rule === 'sym' ? symOk(v) : rule === 'tz' ? tzOk(v) : rule === 'hex' ? hexOk(v) : rule === 'color' ? ['white', 'cream', 'acc'].includes(v) || hexOk(v) : rule === 'pct' ? num(v, 20, 100) === v : rule.includes(v); }
+function check(v, rule) { return rule === T ? typeof v === T : rule === 'sym' ? symOk(v) : rule === 'tz' ? tzOk(v) : rule === 'city' ? typeof v === 'string' && v.length > 0 && v.length <= 60 && !/[\u0000-\u001f]/.test(v) : rule === 'hex' ? hexOk(v) : rule === 'color' ? ['white', 'cream', 'acc'].includes(v) || hexOk(v) : rule === 'pct' ? num(v, 20, 100) === v : rule.includes(v); }
 const rid = t => t + Math.random().toString(36).slice(2, 7);
 function layout(a, bad) {
   const out = [], seen = new Set();

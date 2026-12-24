@@ -17,7 +17,7 @@
   const FONTS = { 'Bahnschrift': 'Bahnschrift', 'Segoe': 'Segoe UI Variable Display', 'Mono': 'Cascadia Mono', 'Serif': 'Georgia', 'Black': 'Segoe UI Black', 'Outfit': 'Syn Outfit', 'Manrope': 'Syn Manrope', 'Rubik': 'Syn Rubik', 'Barlow': 'Syn Barlow', 'Fraunces': 'Syn Fraunces', 'Cormorant': 'Syn Cormorant', 'JetBrains': 'Syn JetBrains', 'Unbounded': 'Syn Unbounded', 'Caveat': 'Syn Caveat' };
   // na Linuksie i macOS nie ma czcionek Windows: podstawiamy najblizsze z pakietu
   const FALL = { Bahnschrift: 'Syn Barlow', Segoe: 'Syn Manrope', Mono: 'Syn JetBrains', Serif: 'Syn Fraunces', Black: 'Syn Unbounded' };
-  const st = o => (S[(o || {}).style] ? o.style : 'skew'), front = o => S[st(o)].front, HEX = /^#[0-9a-f]{6}$/i;
+  const st = o => (S[(o || {}).style] ? o.style : 'skew'), front = o => S[st(o)].front || /^(glass|dark)$/.test((o || {}).bg), HEX = /^#[0-9a-f]{6}$/i;
   // ogolny wylacznik (cfg.depthAuto) wygrywa zawsze; pojedynczy zegar moze sie tylko wypisac
   const DEPTH_OK = (o, auto) => !front(o) && auto !== false && (o || {}).depth !== false;
 
@@ -48,30 +48,30 @@
     const o = w.o || {}, s = st(o), M = S[s], day = o.day !== false, date = o.date !== false, D = date ? '<div class="date"></div>' : '', al = o.al && o.al !== 'left' ? 'al-' + o.al + ' ' : '', wx = M.wx && o.wx !== false;
     const cl = al + (o.grad && M.grad ? 'gr ' : '') + (o.w ? 'fw ' : '') + (o.sec ? 'sec ' : '') + (M.lay && (o.lay === 'stack' || (!o.lay && /^(line|tower)$/.test(s))) ? 'stk ' : ''), stk = cl.includes('stk');
     const old = (c, body, x = '') => `<div class="${cl}ck ck-${c}"${al ? ` style="min-width:${(M.w / 10.8).toFixed(1)}vh"` : ''}${x}>${body}</div>`, N = (c, body) => `<div class="${cl}ck ckn c-${c}">${body}</div>`, cap = (k = 'full', c = '') => date ? `<div class="cap ${c}" data-f="${k}"></div>` : '';
-    const hm = (a, b, extra = '') => `<div class="hm">${f('hh', 'n gt ' + a)}${f('mm', 'n gt ' + b)}${extra}</div>`, SS = o.sec ? f('ss', 'n gt', ' style="opacity:.6"') : '', time = '<div class="time"></div>', dg = k => `<span data-d="${k}"></span>`;
+    const hm = (a, b, extra = '') => `<div class="hm">${f('hh', 'n gt ' + a)}${f('mm', 'n gt ' + b)}${extra}</div>`, SS = o.sec ? f('ss', 'n gt', ' style="opacity:.6"') : '', SM = o.sec ? f('ss', 'ssm') : '', B = o.sec ? '<div class="time"><b></b><b></b><b></b></div>' : '<div class="time"><b></b><b></b></div>', time = '<div class="time"></div>', dg = k => `<span data-d="${k}"></span>`;
     switch (s) {
       case 'skew': return old('skew', `<div class="clockbox"><span class="time"></span></div>${D}${day ? '<div class="day"></div>' : ''}`);
-      case 'minimal': return old('min', (stk ? '<div class="time"><b></b><b></b></div>' : time) + D);
-      case 'stack': return old('stack', '<div class="time"><b></b><b></b></div>' + D);
-      case 'giant': return old('giant', D + (stk ? '<div class="time"><b></b><b></b></div>' : time));
-      case 'word': return old('word', `<div class="day"></div>${D}`);
+      case 'minimal': return old('min', (stk ? B : time) + D);
+      case 'stack': return old('stack', B + D);
+      case 'giant': return old('giant', D + (stk ? B : time));
+      case 'word': return old('word', `<div class="day"></div>${D}${o.sec && !date ? time : ''}`);
       case 'wide': return old('wide', `<div class="day"></div>${D}${time}`);
       case 'date': return old('date', `<div class="num"></div><div><div class="dnm"></div>${D}${time}</div>`);
       case 'mono': return old('mono', time + D);
       case 'pill': return `<div class="${cl}ck ck-pill glass" data-acc="1"${al ? ' style="min-width:38.9vh"' : ''}>${time}${D}</div>`;
       case 'split': return N('split', `${f('hh', 'n gt')}<i class="ln"></i>${f('mm', 'n gt')}${o.sec ? `<i class="ln"></i>${f('ss', 'n gt')}` : ''}${date ? `<div class="cap">${f('day')}<br>${f('md')}</div>` : ''}`);
       case 'vert': return N('vert', `<div>${f('hh', 'n')}${f('mm', 'n')}${o.sec ? f('ss', 'n') : ''}</div><i class="bar"><i></i></i>${cap('md')}`);
-      case 'text': return N('text', `${f('wh', 'a gt', ' style="display:block"')}${f('wm', 'b gt', ' style="display:block"')}${cap()}`);
+      case 'text': return N('text', `${f('wh', 'a gt', ' style="display:block"')}${f('wm', 'b gt', ' style="display:block"')}${SM}${cap()}`);
       case 'hand': return N('hand', `${f('tm', 'n gt')}${cap('daymd')}`);
-      case 'line': return N('line', `${stk ? '' : cap('full')}${hm('', 'o')}${stk && date ? `<div class="cap">${f('d3')}<br>${f('num')}</div>` : ''}`);
-      case 'over': return N('over', `${hm('', 'm')}${cap()}`);
+      case 'line': return N('line', `${stk ? '' : cap('full')}${hm('', 'o', SM)}${stk && date ? `<div class="cap">${f('d3')}<br>${f('num')}</div>` : ''}`);
+      case 'over': return N('over', `${hm('', 'm', SM)}${cap()}`);
       case 'post': return N('post', `${f('tm', '', ' data-fit')}<hr>${f('day', 'd', ' data-fit')}${f('md', '', ' data-fit')}`);
       case 'echo': return N('echo', `${f('tm', 'n', ' data-t=""')}${cap()}`);
-      case 'tower': return N('tower', `${hm('', 'm')}${date || wx ? `<div class="chips">${date ? f('dshort', 'ckchip') : ''}${wx ? f('wx', 'ckchip') : ''}</div>` : ''}`);
+      case 'tower': return N('tower', `${hm('', 'm', SM)}${date || wx ? `<div class="chips">${date ? f('dshort', 'ckchip') : ''}${wx ? f('wx', 'ckchip') : ''}</div>` : ''}`);
       case 'petal': return N('petal', `<svg data-g viewBox="0 0 100 100">${face.petal(o.sec)}</svg>${date ? f('dshort', 'pill') : ''}`);
-      case 'tiles': return N('tiles', `<div class="hm"><div class="t h">${f('hh')}</div><div class="t m">${f('mm')}</div></div>${cap()}`);
-      case 'lock': return N('lock', `${cap('daymd')}${stk ? f('hh', 'n gt') + f('mm', 'n gt') : f('tm', 'n gt')}${o.wx === false ? '' : `<div class="cs"><i><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="44" fill="none" stroke="rgba(255,255,255,.2)" stroke-width="7"/><path data-arc="44" fill="none" stroke="var(--c2x)" stroke-width="7" stroke-linecap="round"/></svg>${f('pct', '', ' style="font-size:1.7em;font-weight:650"')}</i><i><b data-f="wx"></b><small data-f="hl"></small></i><i><b data-f="num"></b><small data-f="mon3"></small></i></div>`}`);
-      case 'ice': return N('ice', `${cap('daymd')}<div class="hm" style="${stk ? '' : 'display:block'}">${stk ? f('hh', 'n') + f('mm', 'n') : f('tm', 'n')}</div>`);
+      case 'tiles': return N('tiles', `<div class="hm"><div class="t h">${f('hh')}</div><div class="t m">${f('mm')}</div></div>${SM}${cap()}`);
+      case 'lock': return N('lock', `${cap('daymd')}${stk ? f('hh', 'n gt') + f('mm', 'n gt') + SM : f('tm', 'n gt')}${o.wx === false ? '' : `<div class="cs"><i><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="44" fill="none" stroke="rgba(255,255,255,.2)" stroke-width="7"/><path data-arc="44" fill="none" stroke="var(--c2x)" stroke-width="7" stroke-linecap="round"/></svg>${f('pct', '', ' style="font-size:1.7em;font-weight:650"')}</i><i><b data-f="wx"></b><small data-f="hl"></small></i><i><b data-f="num"></b><small data-f="mon3"></small></i></div>`}`);
+      case 'ice': return N('ice', `${cap('daymd')}<div class="hm" style="${stk ? '' : 'display:block'}">${stk ? f('hh', 'n') + f('mm', 'n') + SM : f('tm', 'n')}</div>`);
       case 'flip': return N('flip', `<div class="hm"><div class="f">${f('hh')}</div><div class="f">${f('mm')}</div>${o.sec ? `<div class="f">${f('ss')}</div>` : ''}</div>${cap()}`);
       case 'seg': return N('seg', `<div class="p"><div class="hm">${dg('h1')}${dg('h2')}${segC}${dg('m1')}${dg('m2')}${o.sec ? segC + dg('s1') + dg('s2') : ''}</div>${cap('full')}</div>`);
       case 'dots': return N('dots', `<div class="hm" style="${stk ? 'display:grid;grid-template-columns:repeat(2,max-content);justify-content:start' : ''}">${dg('h1')}${dg('h2')}${stk ? '' : dotC}${dg('m1')}${dg('m2')}${o.sec ? (stk ? '' : dotC) + dg('s1') + dg('s2') : ''}</div>${cap('full', 'caps')}`);
@@ -99,12 +99,12 @@
     const c = el.querySelector('.ck'); if (!c) return; const o = w.o || {}, s = st(o), M = S[s], d = X.now || new Date(), p2 = v => String(v).padStart(2, '0'), h = d.getHours(), m = d.getMinutes(), sc = d.getSeconds(), N = X.N, en = X.en, set = (k, v) => v ? c.style.setProperty(k, v) : c.style.removeProperty(k);
     const fk = FONTS[o.font] && !M.nofont ? o.font : M.font; set('--ff', `"${FONTS[fk]}","${FALL[fk] || 'Segoe UI'}","Segoe UI",sans-serif`);
     // bialy = domyslny, wtedy decyduje jasnosc tapety (body.dk) albo sam styl; inne kolory ustawiam wprost
-    const col = { acc: 'var(--acc)', cream: '#fbeedb' }[o.color] || (HEX.test(o.color) ? o.color : ''); set('--cc', col); set('--cb', col); set('--c2', HEX.test(o.c2) ? o.c2 : ''); set('--fw', o.w); set('--op', o.op && o.op < 100 ? o.op / 100 : '');
+    const col = { acc: 'var(--acc)', cream: '#fbeedb' }[o.color] || (HEX.test(o.color) ? o.color : '') || (o.ac && o.ac !== 'theme' && o.ac !== 'white' ? 'var(--acc)' : ''); set('--cc', col); set('--cb', col); set('--c2', HEX.test(o.c2) ? o.c2 : ''); set('--fw', o.w); set('--op', o.op && o.op < 100 ? o.op / 100 : '');
     const hh = X.h12 ? String(h % 12 || 12) : p2(h), mm = p2(m), ss = p2(sc), tm = hh + ':' + mm + (o.sec ? ':' + ss : ''), day = N.dl[d.getDay()], md = en ? `${N.m[d.getMonth()]} ${d.getDate()}` : `${d.getDate()} ${N.m[d.getMonth()]}`, cap1 = t => t && t[0].toUpperCase() + t.slice(1);
     const put = (e, v) => { if (e.textContent !== v) { e.textContent = v; return true; } return false; };
     if (!c.classList.contains('ckn')) {
-      const t = c.querySelector('.time'), dt = c.querySelector('.date'), dy = c.querySelector('.day'); if (t && t.children.length === 2) { put(t.children[0], hh); put(t.children[1], mm); } else if (t) put(t, tm);
-      if (s === 'word') { put(dy, day); if (dt) put(dt, md + '  ·  ' + tm); return; }
+      const t = c.querySelector('.time'), dt = c.querySelector('.date'), dy = c.querySelector('.day'); if (t && t.children.length) { put(t.children[0], hh); put(t.children[1], mm); if (t.children[2]) put(t.children[2], ss); } else if (t) put(t, tm);
+      if (s === 'word') { put(dy, day); if (dt) put(dt, md + '  ·  ' + tm); if (t) put(t, tm); return; }
       if (s === 'date') { put(c.querySelector('.num'), String(d.getDate())); put(c.querySelector('.dnm'), day); if (dt) put(dt, en ? `${N.m[d.getMonth()]} ${d.getFullYear()}` : md + ' ' + d.getFullYear()); return; }
       if (s === 'wide') { put(dy, day); if (dt) put(dt, (md + ' ' + d.getFullYear()).toUpperCase()); return; }
       if (dt) put(dt, (s === 'giant' ? `${day}, ${md}` : `${day} ${md} ${d.getFullYear()}`).toUpperCase()); if (dy) put(dy, N.d3[d.getDay()]); return;

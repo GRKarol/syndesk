@@ -1,0 +1,37 @@
+<!doctype html><html lang="pl"><head><meta charset="utf-8"><title>SynDesk</title><link rel="stylesheet" href="assets/fonts/fonts.css">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}html,body{height:100%}
+body{background:#14161f;color:#f4f4f6;font:14px/1.45 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column;gap:8px;padding:12px}
+label{font-size:11px;letter-spacing:.14em;text-transform:uppercase;opacity:.6}
+textarea,input{width:100%;background:#1d202b;color:#fff;border:1px solid rgba(255,255,255,.18);border-radius:12px;padding:10px 12px;font:inherit;outline:none}
+textarea{flex:1;resize:none}textarea:focus,input:focus{border-color:rgba(255,255,255,.55)}
+.r{display:flex;justify-content:space-between;align-items:center;gap:10px}small{opacity:.55}
+button{background:#f4f4f4;color:#14161f;border:0;border-radius:99px;padding:6px 16px;font:inherit;cursor:pointer}
+</style></head><body>
+<label id="lb"></label>
+<div class="r"><small id="hint"></small><button id="ok"></button></div>
+<script>
+const q = new URLSearchParams(location.search), kind = q.get('kind') === 'city' ? 'city' : 'note', id = q.get('id') || '';
+let t = 0, box, done = false;
+(async () => {
+  const c = await api.getCfg(), en = c.lang === 'en', T = (p, e) => en ? e : p, w = (c.layout || []).find(x => x.id === id);
+  box = document.createElement(kind === 'note' ? 'textarea' : 'input'); box.id = 'box'; box.maxLength = kind === 'note' ? 600 : 60;
+  box.value = kind === 'note' ? c.note || '' : (w && w.o && w.o.city) || '';
+  lb.textContent = kind === 'note' ? T('Notatka na pulpicie', 'Desktop note') : T('Miasto dla tej pogody', 'City for this weather widget');
+  if (kind === 'city') box.placeholder = T('np. Tokio, Nowy Jork, Paris, US. Puste = domyślne', 'e.g. Tokyo, New York, Paris, US. Empty = default');
+  hint.textContent = kind === 'note' ? T('Zapisuje się samo. Esc zamyka.', 'Saves as you type. Esc closes.') : T('Enter zapisuje.', 'Enter saves.');
+  ok.textContent = T('Gotowe', 'Done'); lb.after(box); box.focus();
+  if (kind === 'note') box.oninput = () => { clearTimeout(t); t = setTimeout(save, 250); };
+  box.onkeydown = e => { if (e.key === 'Escape' || (e.key === 'Enter' && kind === 'city')) { e.preventDefault(); finish(); } };
+  ok.onclick = finish; 
+  // klik obok zamyka, ale dopiero gdy okienko naprawde chwile mialo klawiature (przy otwieraniu fokus potrafi mignac)
+  let had = 0; addEventListener('focus', () => { had = had || Date.now(); }); addEventListener('blur', () => { if (had && Date.now() - had > 1000) finish(); }); addEventListener('beforeunload', () => { if (!done) save(); });
+})();
+async function save() {
+  clearTimeout(t);
+  if (kind === 'note') return api.setCfg({ note: box.value });
+  const c = await api.getCfg(), city = box.value.trim();
+  return api.setCfg({ layout: c.layout.map(w => { if (w.id !== id) return w; const o = { ...(w.o || {}) }; if (city) o.city = city; else delete o.city; return { ...w, o }; }), layoutAt: c.layoutAt });
+}
+async function finish() { if (done) return; done = true; await save(); window.close(); }
+</script></body></html>

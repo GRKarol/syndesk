@@ -35,7 +35,7 @@ window.SynClockUI = (() => {
       + row(T('Widoczność', 'Opacity'), `<input type="range" data-r="op" min="20" max="100" step="5" value="${o.op || 100}"><output>${o.op || 100}%</output>`)
       + (M.lay ? row(T('Układ', 'Layout'), b('lay', 'row', T('Obok siebie', 'Side by side'), lay === 'row') + b('lay', 'stack', T('Jedna nad drugą', 'Stacked'), lay === 'stack')) : '')
       + row(T('Wyrównanie', 'Alignment'), [['left', 'Do lewej', 'Left'], ['center', 'Do środka', 'Centre'], ['right', 'Do prawej', 'Right']].map(([v, p, e]) => b('al', v, T(p, e), (o.al || 'left') === v)).join(''))
-      + (/^(tiles|line|tower|over|stack|text)$/.test(M.id) ? '' : row(T('Sekundy', 'Seconds'), yes('sec', false))) + (M.nodate ? '' : row(T('Data', 'Date'), yes('date', true)))
+      + row(T('Sekundy', 'Seconds'), yes('sec', false)) + (M.nodate ? '' : row(T('Data', 'Date'), yes('date', true)))
       + (/^(skew|orbit)$/.test(M.id) ? row(T('Dzień tygodnia', 'Weekday'), yes('day', true)) : '') + (M.wx ? row(T('Pogoda', 'Weather'), yes('wx', true)) : '') + (M.front ? '' : row(T('Za pierwszym planem', 'Behind foreground'), H.depth ? yes('depth', true) : `<span style="font-size:12px;opacity:.7">${T('Wyłączone dla wszystkich zegarów w ustawieniach', 'Turned off for all clocks in settings')}</span>`));
     box.classList.add('gkc'); const put = (k, v) => { const n = { ...(H.w.o || {}) }; if (v === null) delete n[k]; else n[k] = v; H.w = { ...H.w, o: n }; H.change(H.w); };
     box.querySelectorAll('[data-k]').forEach(e => e.onclick = () => put(e.dataset.k, JSON.parse(e.dataset.v)));

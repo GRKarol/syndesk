@@ -6,6 +6,7 @@ const PZ = window.SynFit ? SynFit.uiScale(SW, SH) : 1, ZOOM = document.documentE
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const ICON = {
+  appwin: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9h18M6.5 6.5h.01M9.5 6.5h.01"/>', globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>',
   gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',
   lock: '<rect x="5" y="11" width="14" height="9" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>', moon: '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>',
@@ -143,12 +144,20 @@ api.getCfg().then(applyUi); api.onCfg(c => { const oc = UI.cover; applyUi(c); if
 /* --- ikony programow --- */
 const iconCache = new Map(), COLORS = ['#ffd9d0', '#cfe8ff', '#d9f5c3', '#fff0b8', '#e6d4ff', '#c4f3e6', '#ffd0ea'];
 const colorOf = s => COLORS[[...s].reduce((a, c) => a + c.charCodeAt(0), 0) % COLORS.length];
+const glyphOf = it => {
+  const p = String(it.path || ''), id = String(it.appId || it.aid || ''), any = p + ' ' + id;
+  if (/^https?:/i.test(id) || /^https?:/i.test(p) || /\.url$/i.test(p)) return 'globe';
+  if (it.type === 'dir') return 'folder';
+  if (it.type === 'file' && !/\.(exe|lnk|appref-ms)$/i.test(p)) return 'doc';
+  if (/\.(msc|cpl)\b/i.test(any)) return 'gear';
+  return 'appwin';
+};
 function icHtml(it) {
   const ov = window.SynIcons && UI_CFG && (UI_CFG.iconOver || {})[SynIcons.keyOf(it)]; if (ov) return SynIcons.html({ name: it.name, icon: ov });
   if (it.ic) return `<div class="ic sym">${svg(it.ic)}</div>`;
   const sym = { cmd: 'gear', calc: 'spark', web: 'search' }[it.type]; if (sym) return `<div class="ic sym">${svg(sym)}</div>`;
-  const letter = esc((it.name || '?').replace(/^[^\p{L}\p{N}]+/u, '').trim()[0] || '•').toUpperCase();
-  return `<div class="ic" data-ik="${esc(it.key || '')}" style="background:${colorOf(it.name || '?')}">${letter}</div>`;
+  // program bez wlasnej ikony (odinstalowany, link, narzedzie systemu): znak rodzaju, nigdy litera
+  return `<div class="ic noico" data-ik="${esc(it.key || '')}" style="background:${colorOf(it.name || '?')};color:#14161f">${svg(glyphOf(it))}</div>`;
 }
 function fillIcons(root, items) {
   root.querySelectorAll('.ic[data-ik]').forEach(el => {

@@ -365,7 +365,6 @@ function importCurrentWindowsWallpaper() {
 
 /* ---------- efekty ustawien ---------- */
 function bootAuto() { if (boot && boot.file && !process.env.SYNDESK_DATA) boot.autostart(!!cfg.autostart, (run, exe) => app.setLoginItemSettings({ openAtLogin: run, path: exe, args: ['--boot'] })).catch(e => dlog('autostart: ' + e.message)); }
-let weatherCache = null;
 function applyEffects(prev) {
   if (restored) return;   // program sie zamyka: nic juz nie wolno chowac
   if (!prev || prev.enabled !== cfg.enabled) applyEnabled();
@@ -378,7 +377,6 @@ function applyEffects(prev) {
   if (prev && (prev.wallpaper !== cfg.wallpaper || prev.dim !== cfg.dim || prev.blur !== cfg.blur)) coverSoon();
   if (prev && prev.curtain !== cfg.curtain) syncGuard();
   if (prev && (prev.perf !== cfg.perf || JSON.stringify(prev.layout) !== JSON.stringify(cfg.layout))) loadChanged();
-  if (prev && prev.city !== cfg.city) weatherCache = null;
   if (prev && (prev.wallpaper !== cfg.wallpaper || prev.lockWall !== cfg.lockWall || (!prev.lockSync && cfg.lockSync))) lockSoon();
   if (prev ? prev.cursor !== cfg.cursor : cfg.cursor && cfg.cursor !== 'win') applyCursor(cfg.cursor);
   if (!prev || JSON.stringify(prev.keys) !== JSON.stringify(cfg.keys)) registerKeys();
@@ -1054,44 +1052,22 @@ function createTray() {
 }
 
 /* ---------- pogoda i system ---------- */
-async function geo() {
-  if (cfg.city) {
-    try {
-      const j = await (await fetch(`https://geocoding-api.open-meteo.com/v1/search?count=1&language=${cfg.lang === 'en' ? 'en' : 'pl'}&name=` + encodeURIComponent(cfg.city))).json();
-      if (j.results && j.results[0]) return { lat: j.results[0].latitude, lon: j.results[0].longitude, name: j.results[0].name };
-    } catch {}
-  }
-  try {
-    const j = await (await fetch('https://ipwho.is/')).json();
-    if (j.success !== false && j.latitude) return { lat: j.latitude, lon: j.longitude, name: j.city };
-  } catch {}
-  return { lat: 52.23, lon: 21.01, name: 'Warszawa' };
-}
-async function getWeather() {
-  if (weatherCache && Date.now() - weatherCache.t < 15 * 60 * 1000) return weatherCache.v;
-  try {
-    const g = await geo();
-    const j = await (await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${g.lat}&longitude=${g.lon}&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=1`)).json();
-    const v = { temp: Math.round(j.current.temperature_2m), code: j.current.weather_code, hi: Math.round(j.daily.temperature_2m_max[0]), lo: Math.round(j.daily.temperature_2m_min[0]), city: g.name };
-    weatherCache = { t: Date.now(), v }; return v;
-  } catch { return weatherCache ? weatherCache.v : null; }
-}
-let lastCpu = os.cpus();
-function cpuLoad() {
-  const now = os.cpus(); let idle = 0, total = 0;
-  now.forEach((c, i) => {
-    const p = lastCpu[i] || c;
-    total += Object.values(c.times).reduce((a, b) => a + b, 0) - Object.values(p.times).reduce((a, b) => a + b, 0);
-    idle += c.times.idle - p.times.idle;
-  });
-  lastCpu = now; return total > 0 ? Math.round(100 * (1 - idle / total)) : 0;
-}
-function sysinfo() {
-  let diskTotal = 0, diskFree = 0;
-  try { const s = fs.statfsSync(path.parse(os.homedir()).root); diskTotal = s.blocks * s.bsize; diskFree = s.bavail * s.bsize; } catch {}
-  const c = os.cpus();
-  return { user: os.userInfo().username, host: os.hostname(), cpu: (c[0] ? c[0].model : '').replace(/\s+/g, ' ').trim(), cores: c.length, load: cpuLoad(),
-    memTotal: os.totalmem(), memUsed: os.totalmem() - os.freemem(), diskTotal, diskUsed: diskTotal - diskFree, os: NAT ? NAT.name() : `Windows ${os.release()}`, shell: NAT ? path.basename(NAT.shell) : 'PowerShell', uptime: os.uptime() };
+const WX = require('./weather').create(async u => (await fetch(u, { signal: AbortSignal.timeout(10000) })).json());
+// bez argumentu = miasto z ustawien (puste = lokalizacja z IP); widget pogody moze podac wlasne
+const getWeather = city => WX.weather((typeof city === 'string' && city.trim()) || cfg.city, cfg.lang);
+
+/* ---------- okienko do pisania: pulpit nie przyjmuje klawiatury, wiec notatke i miasto wpisuje sie w malym oknie obok widgetu ---------- */
+let editWin = null;
+function openEdit(kind, id, r) {
+  if (kind !== 'note' && kind !== 'city') return;
+  if (editWin && !editWin.isDestroyed()) editWin.close();
+  const W = 340, H = kind === 'note' ? 250 : 130, d = deskBounds(), n = v => Number.isFinite(v) ? v : 0;
+  const x = Math.round(Math.max(d.x, Math.min(d.x + d.width - W, d.x + n(r && r.x)))), y = Math.round(Math.max(d.y, Math.min(d.y + d.height - H, d.y + n(r && r.y))));
+  const w = editWin = new BrowserWindow({ x, y, width: W, height: H, frame: false, resizable: false, skipTaskbar: true, show: false, alwaysOnTop: true, backgroundColor: '#14161f', webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true } });
+  w.setMenu(null); watch(w, 'edit');
+  w.loadFile(path.join(__dirname, 'edit.html'), { query: { kind, id: String(id || '') } });
+  w.once('ready-to-show', () => { if (w.isDestroyed()) return; w.show(); if (app.focus) app.focus({ steal: true }); w.moveTop(); w.focus(); });
+  w.on('closed', () => { if (editWin === w) editWin = null; });
 }
 
 /* ---------- wyszukiwanie: zrodla ---------- */
@@ -1814,7 +1790,10 @@ function ipc() {
     return listWalls();
   });
   ipcMain.handle('wall:folder', () => { fs.mkdirSync(WALLS, { recursive: true }); openFile(WALLS); });
-  ipcMain.handle('weather', () => getWeather());
+  ipcMain.handle('weather', (_e, city) => getWeather(city));
+  ipcMain.handle('edit:open', (_e, kind, id, r) => openEdit(kind, id, r));
+  // fala muzyki slucha dzwieku systemu; getDisplayMedia wymaga "klikniecia", wiec pulpit startuje ja przez program
+  ipcMain.handle('wave:listen', () => { if (WIN && desk && !desk.isDestroyed()) desk.webContents.executeJavaScript('waveListen()', true).catch(() => {}); return WIN; });
   ipcMain.handle('sys', () => sysinfo());
   // pulpit domyslny: stan zawsze czytany z rejestru, zmiana tylko z okna ustawien
   ipcMain.handle('shell:get', () => CAPS.shell && boot ? boot.shell() : CAPS.shell ? runPs('shell.ps1', ['-Mode', 'status']) : 'off');
@@ -1903,8 +1882,9 @@ app.whenReady().then(async () => {
   listLoad(); if (boot && !boot.prepare()) boot = null;
   // start razem z logowaniem bez pomocnika: zaslona od razu, zeby nie bylo widac starego pulpitu; po 20 s znika bez wzgledu na wszystko
   if (BOOT && !COVERED && CAPS.curtain && cfg.curtain !== false && cfg.setupDone) gate.release(['desk', 'taskbar'], CURTAIN_BOOT_MS);
-  session.defaultSession.setDisplayMediaRequestHandler(async (_req, cb) => {
-    try { const src = await desktopCapturer.getSources({ types: ['screen'] }); cb({ video: src[0], audio: 'loopback' }); } catch { cb({}); }
+  // tylko pulpit i tylko dzwiek (loopback Windows): obraz to jego wlasna ramka, ekran nie jest czytany
+  session.defaultSession.setDisplayMediaRequestHandler((req, cb) => {
+    try { if (WIN && desk && !desk.isDestroyed() && req.frame === desk.webContents.mainFrame) cb({ video: req.frame, audio: 'loopback' }); else cb({}); } catch (e) { dlog('fala: ' + e.message); }
   });
   mark('config'); createDesk(); mark('window'); desk.webContents.once('dom-ready', () => mark('loaded')); applyEffects(null);
   dlog('start koffi=' + (W ? 'ok' + (W.list ? '' : ' bez listy okien ' + global.__werr) : NAT ? 'nieuzywane, system ' + PLAT : 'NULL ' + global.__werr) + ' pomocnik=' + (boot ? 'tak' : 'nie') + ' enabled=' + cfg.enabled + ' hide=' + cfg.hideTaskbar);

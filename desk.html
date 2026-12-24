@@ -15,8 +15,8 @@ html,body{background:#000}
 .wx b{display:block;font-weight:500;font-size:4.6vh;line-height:1;letter-spacing:-.02em}
 .wx small{display:block;font-size:1.55vh;opacity:.8;margin-top:.5vh}.up{color:#ff9d9d}.dn{color:#a4c4ff}body.dk .up,body.dk .dn{color:inherit}body.dk .wx small{opacity:.92}.wx.r{justify-content:flex-end;width:17.6vh}
 /* fala */
-.wave{display:flex;align-items:flex-end;gap:5px;height:76px;opacity:.9}.w[data-wh=s] .wave{height:43px;transform:scaleY(.55);transform-origin:bottom}.w[data-wh=l] .wave{height:119px;transform:scaleY(1.6);transform-origin:bottom}
-.wave i{width:3px;height:3px;border-radius:2px;background:rgba(255,255,255,.35);flex:none}.wave i.on{background:var(--acc)}
+.wave{display:flex;align-items:flex-end;gap:5px;height:76px;opacity:.95}.w[data-wh=s] .wave{height:43px;transform:scaleY(.55);transform-origin:bottom}.w[data-wh=l] .wave{height:119px;transform:scaleY(1.6);transform-origin:bottom}
+.wave i{width:3px;height:3px;border-radius:2px;background:color-mix(in srgb,var(--acc) 62%,#fff);box-shadow:0 0 0 1px rgba(0,0,0,.22),0 1px 5px rgba(0,0,0,.45);flex:none}.wave i.on{background:var(--acc)}
 /* muzyka */
 .music{width:380px;padding:16px;border-radius:28px;display:flex;gap:16px;align-items:center}
 .music .mglow{position:absolute;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(110% 130% at 0% 50%,color-mix(in srgb,var(--acc) 40%,transparent),transparent 70%),radial-gradient(70% 90% at 100% 110%,color-mix(in srgb,var(--acc2,var(--acc)) 22%,transparent),transparent 72%);transition:background .8s}
@@ -82,6 +82,12 @@ html,body{background:#000}
 /* styl widgetu: tlo i kolor */
 .w.bg-clear .glass{box-shadow:none!important}.w.bg-clear .glass::before,.w.bg-clear .glass::after,.w.bg-clear .gbg,.w.bg-clear .gbg2,.w.bg-clear .mglow{display:none!important}
 .w.bg-dark .glass::before{background:rgba(8,9,14,.74)!important}.w.bg-dark .gbg2{opacity:.25!important}
+/* tlo pod widgetem bez wlasnego szkla (pogoda, zegar, fala) i wlasny kolor akcentu */
+.plate{padding:14px 20px;border-radius:24px;width:max-content}.plate>.wave{width:443px}
+.w.bg-dark .plate{color:#f2f2f4}body.dk .w.bg-dark .plate .wx svg{stroke:#f2f2f4}
+.w.hasac .glass{box-shadow:0 10px 30px rgba(0,0,0,.24),inset 0 0 0 2px color-mix(in srgb,var(--acc) 75%,transparent)}
+.w.hasac .wx b,.w.hasac .wld b,.w.hasac .calw h5,.w.hasac .ntw{color:var(--acc)}.w.hasac .wx svg,body.dk .w.hasac .wx svg{stroke:var(--acc)}
+.wx .wxc{display:block;font-size:1.7vh;font-weight:600;margin-bottom:.4vh}
 #guides i{position:fixed;background:var(--acc);opacity:.85;z-index:40;pointer-events:none;box-shadow:0 0 8px var(--acc)}#guides i.v{width:1px;top:0;bottom:0}#guides i.h{height:1px;left:0;right:0}
 #stage{transition:transform .45s var(--ease)}
 /* menu pod prawym przyciskiem na ikonie paska */
@@ -90,7 +96,7 @@ html,body{background:#000}
 /* ciemne napisy na jasnej tapecie */
 body.dk{color:#141519}body.dk .ck{--cc:#141519}body.dk .ck-skew .clockbox{background:#141519;color:#f4f4f4}body.dk .ck-skew .day{color:#141519;text-shadow:0 1vh 4vh rgba(255,255,255,.35)}
 body.dk .ck .time,body.dk .ck-min .time,body.dk .ck-stack .time{text-shadow:0 1vh 5vh rgba(255,255,255,.3)}
-body.dk .wx svg{stroke:#141519}body.dk .wave i{background:rgba(0,0,0,.28)}
+body.dk .wx svg{stroke:#141519}body.dk .wave i{background:color-mix(in srgb,var(--acc) 70%,#000);box-shadow:0 0 0 1px rgba(255,255,255,.45),0 1px 5px rgba(255,255,255,.5)}body.dk .wave i.on{background:color-mix(in srgb,var(--acc) 50%,#000)}
 body.dk .glass::before{background:linear-gradient(160deg,rgba(255,255,255,.5),rgba(255,255,255,.28)),rgba(255,255,255,calc(var(--a)*var(--ga,.55)))!important}
 body.dk .glass{color:#141519;box-shadow:0 18px 50px rgba(0,0,0,.18),inset 0 0 0 1px rgba(255,255,255,.55),inset 0 1.5px 0 rgba(255,255,255,.8)}
 body.dk .btn{color:#141519;background:linear-gradient(145deg,rgba(255,255,255,.7),rgba(255,255,255,.35))}body.dk .btn.on{background:#141519;color:#fff}
@@ -130,7 +136,7 @@ body.edit #edbar{display:flex}#pop,#ctx{transform:scale(var(--pz,1));transform-o
 <div id="guides"></div>
 <div id="mkx"></div>
 <div id="pfx"></div>
-<script src="palette.js"></script><script src="fit.js"></script><script src="icons.js"></script><script src="common.js"></script><script src="i18n.js"></script><script src="lists.js"></script><script src="clock.js"></script><script src="clockui.js"></script>
+<script src="palette.js"></script><script src="fit.js"></script><script src="icons.js"></script><script src="common.js"></script><script src="i18n.js"></script><script src="lists.js"></script><script src="clock.js"></script><script src="wave.js"></script><script src="clockui.js"></script>
 <script>
 const WXT=c=>wxText(c);
 const CLOUD='<svg viewBox="0 0 24 24"><path d="M7 18a4 4 0 0 1-.6-7.96A5.5 5.5 0 0 1 17 8.5a4.75 4.75 0 0 1 .5 9.5z"/></svg>';
@@ -139,10 +145,10 @@ const TYPES={clock:'Zegar',weather:'Pogoda',wave:'Fala muzyki',music:'Muzyka',cl
 const ONE=['dock','music','claude','wave','shortcuts','note'];
 const ZONES=[['America/New_York','Nowy Jork'],['America/Los_Angeles','Los Angeles'],['Europe/London','Londyn'],['Europe/Warsaw','Warszawa'],['Asia/Dubai','Dubaj'],['Asia/Tokyo','Tokio'],['Australia/Sydney','Sydney']];
 const SYMS=[['btc','BTC'],['eth','ETH'],['^spx','S&P 500'],['^ndq','Nasdaq'],['eurpln','EUR/PLN'],['usdpln','USD/PLN'],['xauusd','Złoto']];
-let wxCity,cfg=null,wx=null,mk=[],edit=false,saveT=0,lastSave='';
+let wxCity,cfg=null,wx=null,wxC={},mk=[],edit=false,saveT=0,lastSave='';
 let items=[],sel=0,mode=0,homeData=null,allApps=null,appsOld=false,lastWheel=0,drag=null;
 const L=()=>cfg.layout||[];
-const ACC={white:'#f2f2f2',mint:'#7de8c0',amber:'#f3b562',rose:'#ef8ba4',sky:'#8cc4ff',violet:'#b49cff'};let mkCat=[],sleepy=false;api.mkCat().then(c=>{mkCat=c||[]});let covered=false;api.onCovered(v=>{covered=v;document.body.classList.toggle('covered',v);if(!v){loadItems();perfTick();paintWave()}});api.onSleepy(v=>{sleepy=v;if(!v){loadItems();perfTick()}});
+const ACC={white:'#f2f2f2',mint:'#7de8c0',amber:'#f3b562',rose:'#ef8ba4',sky:'#8cc4ff',violet:'#b49cff'};let mkCat=[],sleepy=false;api.mkCat().then(c=>{mkCat=c||[]});let covered=false;api.onCovered(v=>{covered=v;document.body.classList.toggle('covered',v);if(!v){loadItems();perfTick();paintWave()}waveSync()});api.onSleepy(v=>{sleepy=v;if(!v){loadItems();perfTick()}waveSync()});
 const wget=id=>L().find(w=>w.id===id);
 const uid=t=>t+Math.random().toString(36).slice(2,6);
 function save(){clearTimeout(saveT);saveT=setTimeout(()=>{lastSave=JSON.stringify(cfg.layout);api.setCfg({layout:cfg.layout,layoutAt:AT()})},250)}
@@ -151,14 +157,28 @@ const PLUS=n=>svg(n).replace('M6 6l12 12M18 6L6 18','M12 5v14M5 12h14');
 /* ---------- widgety ---------- */
 let wallU='';const clockX=()=>({en:LANG==='en',h12:cfg&&cfg.h12,sun:cfg&&cfg.weekSun,N:dn(),wx,deg,wxText});
 const tickClock=(el,w)=>SynClock.tick(el,w,clockX()),tickAll=()=>document.querySelectorAll('.w[data-t=clock]').forEach(el=>{const w=wget(el.dataset.id);if(w)tickClock(el,w)});
-function drawWx(){document.querySelectorAll('.w[data-t=weather] .wx').forEach(e=>{e.innerHTML=wx?CLOUD+`<div><b>${deg(wx.temp)}°</b><small><span class="up">↑${deg(wx.hi)}°</span> <span class="dn">↓${deg(wx.lo)}°</span></small><small>${WXT(wx.code)}</small></div>`:''});if(cfg&&wx&&!dg)fit()}
+const wxOf=w=>String((w.o||{}).city||'').trim();
+function drawWx(){const many=L().filter(w=>w.type==='weather').length>1;document.querySelectorAll('.w[data-t=weather]').forEach(el=>{const e=el.querySelector('.wx'),w=wget(el.dataset.id);if(!e||!w)return;const own=wxOf(w),d=wxC[own];
+  if(d&&d.missing){e.innerHTML=CLOUD+`<div><small class="wxc">${esc(own||d.city)}</small><small>${T('Nie znam takiego miasta','City not found')}</small></div>`;return}
+  e.innerHTML=d?CLOUD+`<div>${own||many?`<small class="wxc">${esc(d.city||own)}</small>`:''}<b>${deg(d.temp)}°</b><small><span class="up">↑${deg(d.hi)}°</span> <span class="dn">↓${deg(d.lo)}°</span></small><small>${WXT(d.code)}</small></div>`:''});if(cfg&&!dg&&Object.keys(wxC).length)fit()}
 const N=56;let waveKey='';
 const waveHtml=()=>'<div class="wave">'+'<i></i>'.repeat(N)+'</div>';
 function hash(s){let h=2166136261;for(const c of s){h^=c.charCodeAt(0);h=Math.imul(h,16777619)}return h>>>0}
 function paintWave(){const el=document.querySelector('.w[data-t=wave] .wave');if(!el)return;const bars=[...el.children],on=media.ok&&media.title;
+  if(au){const p=on&&media.dur?mediaPos()/media.dur:0;bars.forEach((b,i)=>b.classList.toggle('on',i/N<=p));return}
   if(!on){waveKey='';bars.forEach(b=>{b.classList.remove('on');b.style.height='3px'});return}
   const k=media.title+media.artist;if(k!==waveKey){waveKey=k;let h=hash(k);bars.forEach((b,i)=>{h=Math.imul(h^i,2654435761)>>>0;const e=Math.sin(i/N*Math.PI);b.style.height=(3+Math.round((h%100)/100*e*48+e*8))+'px'})}
   const p=media.dur?mediaPos()/media.dur:0;bars.forEach((b,i)=>b.classList.toggle('on',i/N<=p))}
+let au=null,auT=0,auBusy=false;
+const waveWanted=()=>!!document.querySelector('.w[data-t=wave]')&&!covered&&!sleepy;
+function waveSync(){if(!waveWanted())waveStop();else if(!au&&!auBusy)api.waveListen()}
+// program wywoluje to jako "klikniecie"; obraz od razu wylaczam, zostaje sam dzwiek systemu, liczony na miejscu
+async function waveListen(){if(au||auBusy||!waveWanted())return;auBusy=true;try{const s=await navigator.mediaDevices.getDisplayMedia({video:true,audio:true});s.getVideoTracks().forEach(t=>t.stop());if(s.getAudioTracks().length&&waveWanted())waveUse(s);else s.getTracks().forEach(t=>t.stop())}catch(e){console.warn('fala: '+e.message)}auBusy=false}
+function waveUse(s){waveStop();const ctx=new AudioContext(),an=ctx.createAnalyser();an.fftSize=1024;an.smoothingTimeConstant=.55;an.minDecibels=-85;an.maxDecibels=-20;ctx.createMediaStreamSource(s).connect(an);ctx.resume();
+  au={s,ctx,an,data:new Uint8Array(an.frequencyBinCount),quiet:false};s.getAudioTracks()[0].onended=waveStop;auT=setInterval(waveFrame,cfg&&cfg.lite?80:40)}
+function waveFrame(){if(!au)return;if(!waveWanted()){waveStop();return}const el=document.querySelector('.w[data-t=wave] .wave');au.an.getByteFrequencyData(au.data);
+  const quiet=!au.data.some(v=>v);if(quiet&&au.quiet)return;au.quiet=quiet;SynWave.levels(au.data,N).forEach((v,i)=>{el.children[i].style.height=(3+Math.round(v*70))+'px'})}
+function waveStop(){if(!au)return;clearInterval(auT);au.s.getTracks().forEach(t=>t.stop());au.ctx.close();au=null;waveKey='';paintWave()}
 const musicHtml=()=>`<div class="music glass noplay" data-acc="1"><i class="mglow"></i><div class="cover"></div><div class="mi"><div class="t">–</div><div class="a"></div>
   <div class="seek"><i></i></div><div class="times"><span class="tp">0:00</span><span class="td">0:00</span></div>
   <div class="ctl"><div class="btn" data-m="prev">${svg('prev','f')}</div><div class="btn lg on" data-m="playpause">${svg('play')}</div><div class="btn" data-m="next">${svg('next','f')}</div></div>
@@ -310,6 +330,8 @@ function drawSc(){const el=document.querySelector('.w[data-t=shortcuts] .scw');i
 const HTML={clock:SynClock.html,weather:w=>`<div class="wx${(w.o||{}).al==='right'?' r':''}"></div>`,wave:waveHtml,music:musicHtml,claude:clHtml,dock:dockHtml,perf:perfHtml,market:mkHtml,shortcuts:scHtml,cal:calHtml,world:worldHtml,note:noteHtml};
 
 /* ---------- render sceny ---------- */
+// widgety bez wlasnego szkla: domyslnie bez tla, szklo albo ciemne tlo dostaja pod spod
+const bare=w=>w.type==='weather'||w.type==='wave'||(w.type==='clock'&&SynClock.st(w.o)!=='pill');
 // Uklad nalezy do ekranu cfg.layoutAt; tu liczymy, jak ma wygladac na tym (fit.js). Zapisanych liczb nie ruszamy.
 document.documentElement.style.setProperty('--pz',PZ);const AT=()=>SynFit.okAt(cfg.layoutAt)?cfg.layoutAt:{w:SW,h:SH};
 // pogoda "do prawej" ma stala szerokosc i dluzszy napis wystaje z niej w lewo: _ov = o ile, zeby liczyl sie do rozmiaru
@@ -343,10 +365,11 @@ function render(){
   const st=$('stage');ro.disconnect();st.innerHTML='<div id="fg"></div>';waveKey='';
   for(const w of L()){
     const el=document.createElement('div');el.className='w';el.dataset.id=w.id;el.dataset.t=w.type;
-    const oo=w.o||{};if(oo.bg&&oo.bg!=='glass')el.classList.add('bg-'+oo.bg);if(oo.ac&&ACC[oo.ac]){el.style.setProperty('--acc',ACC[oo.ac]);el.style.setProperty('--acc2',ACC[oo.ac]);el.style.setProperty('--acc3',ACC[oo.ac])}if(w.type==='wave'&&oo.wh)el.dataset.wh=oo.wh;
-    el.innerHTML=`<div class="wc">${(HTML[w.type]||(()=>''))(w)}</div><div class="ed"><div class="btn" data-ed="min">${svg('x').replace('M6 6l12 12M18 6L6 18','M5 12h14')}</div><div class="btn" data-ed="plus">${PLUS('x')}</div><div class="btn" data-ed="opt">${svg('gear')}</div><div class="btn" data-ed="del">${svg('x')}</div></div>`;
+    const oo=w.o||{};if(oo.bg&&oo.bg!=='glass')el.classList.add('bg-'+oo.bg);if(oo.ac&&ACC[oo.ac]){el.style.setProperty('--acc',ACC[oo.ac]);el.style.setProperty('--acc2',ACC[oo.ac]);el.style.setProperty('--acc3',ACC[oo.ac])}if(w.type==='wave'&&oo.wh)el.dataset.wh=oo.wh;if(oo.ac&&ACC[oo.ac])el.classList.add('hasac');
+    let body=(HTML[w.type]||(()=>''))(w);if(bare(w)&&(oo.bg==='glass'||oo.bg==='dark'))body=`<div class="plate glass sm" data-acc="1">${body}</div>`;
+    el.innerHTML=`<div class="wc">${body}</div><div class="ed"><div class="btn" data-ed="min">${svg('x').replace('M6 6l12 12M18 6L6 18','M5 12h14')}</div><div class="btn" data-ed="plus">${PLUS('x')}</div><div class="btn" data-ed="opt">${svg('gear')}</div><div class="btn" data-ed="del">${svg('x')}</div></div>`;
     st.appendChild(el);ro.observe(el.firstChild)}
-  tickAll();
+  tickAll();schedTick();waveSync();
   drawFg();drawWx();drawMk();drawSc();drawCal();drawWorld();drawNote();paintCl();renderMedia();buildItems();perfTick();fit();
   setTimeout(layoutGlassForce,30);setTimeout(layoutGlassForce,400)}
 // zegar za pierwszym planem: maska z pakietu dziala tylko z tapeta, do ktorej powstala, i tylko bez przesuniecia calej sceny
@@ -416,7 +439,7 @@ function tapAct(t,e){
   if(b){api.mediaCmd(b.dataset.m);if(b.dataset.m==='playpause'){media.playing=!media.playing;mediaAt=Date.now();media.pos=mediaPos();renderMedia()}return}
   const sk=t.closest('.seek');if(sk&&media.ok&&media.dur){const r=sk.getBoundingClientRect(),v=media.dur*Math.min(1,Math.max(0,(e.clientX-r.left)/r.width));api.mediaCmd('seek:'+v.toFixed(1));media.pos=v;mediaAt=Date.now();renderMedia();return}
   if(t.closest('[data-sp]')||t.closest('.music .cover')||t.closest('.music .t')||t.closest('.music .a')){api.spotifyOpen();return}
-  if(t.closest('.ntw')){api.openSettings('note');return}
+  if(t.closest('.ntw')){editBox('note',t.closest('.w').dataset.id);return}
   if(t.closest('.cl-w')){api.claudeOpen();return}
   const it=t.closest('.it');if(it){const i=+it.dataset.i;sel=i;place();act(items[i]);return}
   const sc=t.closest('[data-sc]');if(sc){api.scRun(sc.dataset.sc);return}
@@ -527,26 +550,31 @@ stage.addEventListener('pointerup',()=>{$('guides').innerHTML='';if(!dg)return;c
 const seg=(label,key,opts,w)=>`<div><label>${label}</label><div class="sg">${opts.map(([v,n])=>`<button data-k="${key}" data-v="${v}" class="${String((w.o||{})[key]??opts[0][0])===String(v)?'on':''}">${n}</button>`).join('')}</div></div>`;
 function openPop(el,w){const o=w.o||{};let h='';
   if(w.type==='clock')h=`<div id="ckg"></div><div id="cks"></div>`+(deepOk(w)?`<div><div class="sg"><button data-a="spot">${T('Ustaw zegar przy krawędzi pierwszego planu','Place the clock at the foreground edge')}</button></div></div>`:'');
-  else if(w.type==='weather')h=seg('Wyrównanie','al',[['left','Do lewej'],['right','Do prawej']],w);
+  else if(w.type==='weather')h=`<div><label>${T('Miasto','City')}</label><div class="sg"><button data-a="city">${wxOf(w)?esc(wxOf(w)):T('Domyślne z ustawień, zmień','Default from settings, change')}</button></div></div>`+seg('Wyrównanie','al',[['left','Do lewej'],['right','Do prawej']],w);
+  else if(w.type==='note')h=`<div><label>${T('Treść','Text')}</label><div class="sg"><button data-a="note">${T('Napisz notatkę','Write the note')}</button></div></div>`;
   else if(w.type==='market')h=seg('Instrument','sym',mkCat.length?mkCat.map(m=>[m.id,m.n]):SYMS,w);
   else if(w.type==='wave')h=seg('Wysokość','wh',[['m','Średnia'],['s','Niska'],['l','Wysoka']],w);
   else if(w.type==='perf')h=seg('CPU','cpu',[[true,'Tak'],[false,'Nie']],w)+seg('GPU','gpu',[[false,'Nie'],[true,'Tak']],w)+seg('RAM','ram',[[true,'Tak'],[false,'Nie']],w)+seg('Dysk','disk',[[false,'Nie'],[true,'Tak']],w);
   else if(w.type==='dock')h=seg('Styl','style',[['flow','Karuzela'],['row','Pasek'],['grid','Siatka']],w);
   else if(w.type==='world')h=seg('Miasto','tz',ZONES,w)+seg('Sekundy','sec',[[false,'Nie'],[true,'Tak']],w);
-  if(w.type!=='wave'&&!(w.type==='clock'&&(o.style||'skew')!=='pill'))h+=seg('Tło','bg',[['glass','Szkło'],['clear','Bez tła'],['dark','Ciemne']],w);
+  h+=seg('Tło','bg',bare(w)?[['clear','Bez tła'],['glass','Szkło'],['dark','Ciemne']]:[['glass','Szkło'],['clear','Bez tła'],['dark','Ciemne']],w);
   h+=seg('Kolor akcentu','ac',[['theme','Motyw'],['white','Biały'],['mint','Mięta'],['amber','Bursztyn'],['rose','Róż'],['sky','Niebo'],['violet','Fiolet']],w);
   const pop=$('pop'),ck=w.type==='clock',old=$('ckg'),scr=ck&&old&&pop.dataset.w===w.id?[old.scrollTop,pop.scrollTop]:null;pop.innerHTML=h;pop.dataset.w=w.id;pop.classList.toggle('ckp',ck);pop.classList.add('on');
   if(ck){const re=nw=>{const cur=wget(w.id);if(!cur)return;const st=styleOf(cur),r=rectOf(w.id);Object.assign(cur,nw);render();if(styleOf(cur)!==st){restyled(cur,r);fit()}save();refreshWx();buildBar();const ne=document.querySelector(`.w[data-id="${w.id}"]`);if(ne){ne.classList.add('sel');openPop(ne,cur)}},H={w,at:AT(),T,X:clockX(),wall:wallU,depth:cfg.depthAuto!==false,change:re};SynClockUI.gallery($('ckg'),H);SynClockUI.controls($('cks'),{...H});if(scr){$('ckg').scrollTop=scr[0];pop.scrollTop=scr[1]}else{const on=$('ckg').querySelector('.gk.on');if(on)$('ckg').scrollTop=on.offsetTop-$('ckg').offsetTop-30}}
   const r=el.getBoundingClientRect(),pr={x:r.left,y:r.bottom+16,w:pop.offsetWidth*PZ,h:pop.offsetHeight*PZ},q=el._r,free=q&&SynFit.spot(pr,[q,{x:0,y:0,w:SW,h:$('edbar').getBoundingClientRect().bottom}],SW-8,SH-8,1e9,14);if(free){pop.style.left=free.x+'px';pop.style.top=free.y+'px'}else pop.style.left=Math.max(10,Math.min(SW-pop.offsetWidth*PZ-10,r.left))+'px',pop.style.top=Math.max(8,Math.min(SH-pop.offsetHeight*PZ-10,r.bottom+16))+'px';
+  const eb=pop.querySelector('[data-a=city],[data-a=note]');if(eb)eb.onclick=()=>editBox(eb.dataset.a,w.id);
   const sp=pop.querySelector('[data-a=spot]');if(sp)sp.onclick=async()=>{const r=await placeClock(w.id);if(r!=='ok'){sp.textContent=spotMsg(r);return}const ne=document.querySelector(`.w[data-id="${w.id}"]`),cur=wget(w.id);if(ne&&cur){ne.classList.add('sel');openPop(ne,cur)}};
   [...pop.querySelectorAll('button[data-k]')].filter(b=>!b.closest('#cks')).forEach(b=>b.onclick=()=>{let v=b.dataset.v;if(v==='true')v=true;else if(v==='false')v=false;const cur=wget(w.id);if(!cur)return;cur.o={...(cur.o||{}),[b.dataset.k]:v};save();render();buildBar();loadMk();const ne=document.querySelector(`.w[data-id="${w.id}"]`);if(ne){ne.classList.add('sel');openPop(ne,cur)}});
   setTimeout(layoutGlassForce,30)}
+// okienko do pisania przy widgecie (pulpit nie przyjmuje klawiatury)
+function editBox(kind,id){const e=document.querySelector(`.w[data-id="${CSS.escape(id)}"] .wc`);if(!e)return;const r=e.getBoundingClientRect();api.openEdit(kind,id,{x:r.left,y:r.bottom+10})}
 function closePop(){$('pop').classList.remove('on')}
 
 /* ---------- start ---------- */
-function schedTick(){const anySec=L().some(w=>(w.type==='clock'||w.type==='world')&&(w.o||{}).sec),d=new Date();
-  setTimeout(()=>{tickAll();drawWorld();drawCal();schedTick();const mn=new Date().getMinutes();if(mn!==fgMin){fgMin=mn;drawFg()}},anySec?1000-d.getMilliseconds():(60-d.getSeconds())*1000-d.getMilliseconds()+30)}
-async function refreshWx(){if(!L().some(w=>w.type==='weather'||(w.type==='clock'&&SynClock.S[SynClock.st(w.o)].wx&&(w.o||{}).wx!==false)))return;wx=await api.weather();drawWx();tickAll()}
+let tickT=0;function schedTick(){clearTimeout(tickT);const anySec=L().some(w=>(w.type==='clock'||w.type==='world')&&(w.o||{}).sec),d=new Date();
+  tickT=setTimeout(()=>{tickAll();drawWorld();drawCal();schedTick();const mn=new Date().getMinutes();if(mn!==fgMin){fgMin=mn;drawFg()}},anySec?1000-d.getMilliseconds():(60-d.getSeconds())*1000-d.getMilliseconds()+30)}
+async function refreshWx(){const want=new Set(L().filter(w=>w.type==='weather').map(wxOf));if(L().some(w=>w.type==='clock'&&SynClock.S[SynClock.st(w.o)].wx&&(w.o||{}).wx!==false))want.add('');if(!want.size)return;
+  await Promise.all([...want].map(async c=>{const d=await api.weather(c);if(d)wxC[c]=d;else delete wxC[c]}));wx=wxC['']&&!wxC[''].missing?wxC['']:null;drawWx();tickAll()}
 window.onLang=()=>{if(!cfg)return;tickAll();drawWx();drawCal();drawWorld();drawNote()};
 bindClaude(paintCl);
 api.onMedia(m=>{media=m||{ok:false};mediaAt=Date.now();renderMedia()});api.media().then(m=>{media=m||{ok:false};mediaAt=Date.now();renderMedia()});
@@ -558,7 +586,7 @@ const T0D=Math.round(performance.now());let T1D=0;
   const paint=()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))),cap=(p,ms)=>Promise.race([Promise.resolve(p).catch(()=>{}),new Promise(r=>setTimeout(r,ms))]);
   const settle=async tok=>{const R={skrypt:T0D,ustawienia:T1D},now=()=>Math.round(performance.now());const im=new Image();im.src=await api.wallUrl()||'';await Promise.all([im.src?cap(im.decode(),4000).then(()=>{R.tapeta=now()}):0,cap(loadItems(),2500).then(()=>{R.dock=now()})]);layoutGlass();await cap(paint(),1000);R.klatka=now();api.deskReady(tok,R)};
   api.onReadyAsk(settle);
-  wxCity=cfg.city;applyBase();render();loadGlass();refreshWx();loadMk();settle(0);schedTick();
+  wxCity=cfg.city;applyBase();render();loadGlass();refreshWx();loadMk();settle(0);
   setInterval(refreshWx,20*60*1000);setInterval(loadMk,10*60*1000);setInterval(loadItems,8000);setInterval(perfTick,5000);
   setInterval(()=>{if(media.ok&&media.playing&&!covered&&!sleepy&&!cfg.lite)paintWave()},2500);
 })();

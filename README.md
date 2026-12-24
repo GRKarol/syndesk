@@ -26,9 +26,10 @@ Features your system does not have are greyed out in settings, with the reason g
 
 ## Installation
 
-**Windows 11:** [SynDesk-Setup-1.6.7.exe](https://github.com/GRKarol/syndesk/releases/download/v1.6.7/SynDesk-Setup-1.6.7.exe). The installer is not signed, so SmartScreen will warn you: "More info", then "Run anyway".
-**Linux ARM64:** [SynDesk-1.6.7-arm64.AppImage](https://github.com/GRKarol/syndesk/releases/download/v1.6.7/SynDesk-1.6.7-arm64.AppImage)
-**Linux and macOS:** ready packages are only in [release 1.6.3](https://github.com/GRKarol/syndesk/releases/tag/v1.6.3) for now.
+**Windows 11:** [SynDesk-Setup-1.6.8.exe](https://github.com/GRKarol/syndesk/releases/download/v1.6.8/SynDesk-Setup-1.6.8.exe). The installer is not signed, so SmartScreen will warn you: "More info", then "Run anyway".
+**Linux ARM64:** [SynDesk-1.6.8-arm64.AppImage](https://github.com/GRKarol/syndesk/releases/download/v1.6.8/SynDesk-1.6.8-arm64.AppImage)
+**Linux x64:** [SynDesk-1.6.8-x86_64.AppImage](https://github.com/GRKarol/syndesk/releases/download/v1.6.8/SynDesk-1.6.8-x86_64.AppImage)
+**macOS:** the latest ready package is in [release 1.6.3](https://github.com/GRKarol/syndesk/releases/tag/v1.6.3).
 - Linux: `chmod +x SynDesk-*.AppImage` and run it. Without FUSE: `APPIMAGE_EXTRACT_AND_RUN=1 ./SynDesk-….AppImage`.
 - macOS 13+ (Apple Silicon): the package has no Apple signature, so the first time open it through Settings > Privacy & Security.
 

@@ -29,9 +29,9 @@ Features your system does not have are greyed out in settings, with the reason g
 **Windows 11:** [SynDesk-Setup-1.6.8.exe](https://github.com/GRKarol/syndesk/releases/download/v1.6.8/SynDesk-Setup-1.6.8.exe). The installer is not signed, so SmartScreen will warn you: "More info", then "Run anyway".
 **Linux ARM64:** [SynDesk-1.6.8-arm64.AppImage](https://github.com/GRKarol/syndesk/releases/download/v1.6.8/SynDesk-1.6.8-arm64.AppImage)
 **Linux x64:** [SynDesk-1.6.8-x86_64.AppImage](https://github.com/GRKarol/syndesk/releases/download/v1.6.8/SynDesk-1.6.8-x86_64.AppImage)
-**macOS:** the latest ready package is in [release 1.6.3](https://github.com/GRKarol/syndesk/releases/tag/v1.6.3).
+**macOS:** [SynDesk-1.6.8-arm64.dmg](https://github.com/GRKarol/syndesk/releases/download/v1.6.8/SynDesk-1.6.8-arm64.dmg) (Apple Silicon), [SynDesk-1.6.8-x64.dmg](https://github.com/GRKarol/syndesk/releases/download/v1.6.8/SynDesk-1.6.8-x64.dmg) (Intel). Not tested on a real Mac yet; .zip files are in [release 1.6.8](https://github.com/GRKarol/syndesk/releases/tag/v1.6.8).
 - Linux: `chmod +x SynDesk-*.AppImage` and run it. Without FUSE: `APPIMAGE_EXTRACT_AND_RUN=1 ./SynDesk-….AppImage`.
-- macOS 13+ (Apple Silicon): the package has no Apple signature, so the first time open it through Settings > Privacy & Security.
+- macOS 13+: the package has no Apple signature, so the first time open it through Settings > Privacy & Security.
 
 From source (Node 22): `npm ci`, then `npm start`.
 
@@ -97,7 +97,7 @@ npm run dist:mac              dmg and zip (macOS only)
 
 `SYNDESK_POWER_DRY=1` turns power actions into a log entry only; `npm run smoke` always sets it. `SYNDESK_DATA=folder` runs a test copy with separate settings.
 
-`.github/workflows/build.yml` builds and checks Windows x64, Linux x64 and macOS arm64. It is started by hand or by a `v*` tag, because in a private repo a Windows minute counts double and a macOS minute ten times.
+`.github/workflows/build.yml` builds and checks Windows x64, Linux x64 and macOS arm64 and x64. It is started by hand or by a `v*` tag, because in a private repo a Windows minute counts double and a macOS minute ten times.
 
 `SYNDESK_SAVER="ac=1,pct=40,dc=30"` plugs in a mock of the energy saver (`saver.js`). `assoc.js` checks that Windows has a program for a file before we open it.
 

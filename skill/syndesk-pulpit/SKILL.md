@@ -1,81 +1,81 @@
 ---
 name: syndesk-pulpit
-description: Układa pulpit SynDesk przez plik apply.json (widgety, tapeta, kolory szkła, skróty, rynki). Użyj, gdy ktoś prosi o ustawienie, zmianę albo zaprojektowanie pulpitu w SynDesku.
+description: Arranges the SynDesk desktop through an apply.json file (widgets, wallpaper, glass colours, shortcuts, markets). Use when someone asks to set up, change or design their SynDesk desktop.
 ---
 
-# Układanie pulpitu SynDesk
+# Arranging the SynDesk desktop
 
-SynDesk co sekundę sprawdza, czy w jego folderze danych leży `apply.json`. Jeśli tak: robi kopię ustawień, sprawdza każde pole, ustawia to, co poprawne, kasuje plik i zapisuje `apply-result.json`.
+Every second SynDesk checks whether `apply.json` is in its data folder. If it is, SynDesk backs up the settings, checks every field, applies what is valid, deletes the file and writes `apply-result.json`.
 
-Folder danych:
+Data folder:
 - Windows: `%APPDATA%\SynDesk`
 - Linux: `~/.config/SynDesk`
 - macOS: `~/Library/Application Support/SynDesk`
 
-## Kolejność pracy
-1. Zapisz `{}` do `apply.json`, poczekaj 3 sekundy, przeczytaj `apply-result.json`. W `info` jest rozdzielczość ekranu, lista programów, tapety, dozwolone widgety z opcjami i obecny układ. Brak pliku po 10 s = SynDesk nie działa, powiedz to i skończ.
-2. Zadaj najwyżej trzy pytania: do czego służy komputer, co ma być widać od razu, spokojnie czy kolorowo. Jeśli człowiek już to napisał, nie pytaj.
-3. Zapisz cały układ jednym plikiem. Najpierw do `apply.tmp`, potem zmień nazwę na `apply.json`.
-4. Przeczytaj `apply-result.json`. Popraw to, co jest w `problems`, i wyślij jeszcze raz.
-5. Napisz w dwóch zdaniach, co się zmieniło. Cofnięcie: Ustawienia, sekcja kopii, wpis „Przed apply.json”.
+## Order of work
+1. Write `{}` to `apply.json`, wait 3 seconds, read `apply-result.json`. `info` holds the screen resolution, the app list, wallpapers, allowed widgets with options and the current layout. No file after 10 s = SynDesk is not running; say so and stop.
+2. Ask at most three questions: what the computer is for, what should be visible right away, calm or colourful. If the person already said it, do not ask.
+3. Write the whole layout in one file. Write `apply.tmp` first, then rename it to `apply.json`.
+4. Read `apply-result.json`. Fix what is in `problems` and send again.
+5. Say in two sentences what changed. To undo: Settings, the backups section, entry "Before apply.json".
 
-## Pola
-Wszystkie są opcjonalne. Pole pominięte zostaje bez zmian, ale `layout` i `shortcuts` podmieniają całą listę.
+## Fields
+All are optional. An omitted field stays unchanged, but `layout` and `shortcuts` replace the whole list.
 
-| Pole | Wartość |
+| Field | Value |
 |---|---|
-| `preset` | nazwa z `info.presets`. Gotowe wyglądy (niżej) ustawiają też tapetę, kolory i czcionki, pozostałe tylko układ |
-| `layout` | lista widgetów, najwyżej 24 |
-| `wallpaper` | pełna ścieżka do obrazu na tym komputerze |
-| `dim` | przyciemnienie tapety 0–0.8 |
-| `blur` | rozmycie tapety 0–30 |
+| `preset` | a name from `info.presets`. Ready-made looks (below) also set wallpaper, colours and fonts, the others only the layout |
+| `layout` | list of widgets, at most 24 |
+| `wallpaper` | full path to an image on this computer |
+| `dim` | wallpaper dimming 0–0.8 |
+| `blur` | wallpaper blur 0–30 |
 | `position` | `left`, `center`, `right` |
 | `lang` | `pl`, `en` |
-| `city` | miasto do pogody, puste = wykryj |
+| `city` | city for the weather, empty = detect |
 | `ui.glass` | `alpha` 0–120, `blur` 0–30, `sheen` 0–150, `lens` 0–150, `sat` 80–260 |
-| `ui.accent` | `{"mode":"wall"}` albo `{"mode":"fixed","color":"#8ab4ff"}` |
+| `ui.accent` | `{"mode":"wall"}` or `{"mode":"fixed","color":"#8ab4ff"}` |
 | `ui.text` | `auto`, `light`, `dark` |
-| `ui.font` | czcionka paneli i widgetów: `system`, `outfit`, `manrope`, `barlow`, `jetbrains` |
-| `ui.cover` | kolor z okładki utworu: `tone`, `full`, `off` |
+| `ui.font` | font of panels and widgets: `system`, `outfit`, `manrope`, `barlow`, `jetbrains` |
+| `ui.cover` | colour from the track cover: `tone`, `full`, `off` |
 | `anim.panel`, `anim.top` | `delay` 0–1000, `close` 0–3000, `dur` 80–700, `type` |
-| `shortcuts` | lista `{"name":"…","steps":"…"}` |
-| `markets` | np. `["btc","^spx","usdpln","y:CDR.WA"]` |
-| `keys` | np. `{"panel":"Ctrl+Shift+F9"}` |
-| `note` | tekst widgetu Notatka, do 600 znaków |
+| `shortcuts` | list of `{"name":"…","steps":"…"}` |
+| `markets` | e.g. `["btc","^spx","usdpln","y:CDR.WA"]` |
+| `keys` | e.g. `{"panel":"Ctrl+Shift+F9"}` |
+| `note` | text of the Note widget, up to 600 characters |
 | `h12`, `tempF`, `weekSun`, `edgeOpen` | `true` / `false` |
-| `depthAuto` | `true` / `false`, zegar za pierwszym planem tapety |
-| `perf` | `auto`, `full`, `light` (tryb lekki dla słabszego komputera) |
+| `depthAuto` | `true` / `false`, clock behind the wallpaper foreground |
+| `perf` | `auto`, `full`, `light` (light mode for a slower computer) |
 
-Widget: `{"type":"clock","x":5,"y":9,"s":1,"o":{"style":"minimal"}}`. `x` i `y` to lewy górny róg w procentach ekranu, `s` to skala 0.4–3. Układ zapisuje się dla obecnego ekranu (`info.screen`), na innym ekranie skaluje się sam. Widgety, które na siebie nachodzą, SynDesk zmniejszy albo rozsunie.
+Widget: `{"type":"clock","x":5,"y":9,"s":1,"o":{"style":"minimal"}}`. `x` and `y` are the top left corner in percent of the screen, `s` is the scale 0.4–3. The layout is saved for the current screen (`info.screen`) and scales by itself on another one. SynDesk shrinks or moves apart widgets that overlap.
 
-Rozmiary przy `s` = 1 na ekranie 1920×1080, w pikselach: clock 470×310 (minimal 470×205, stack 470×345, mono 470×80, pill 420×120, giant 780×350, word 900×235, wide 1240×210, date 700×285), weather 190×105, wave 445×76, music 380×136, dock 780×130 (grid do 780×330), perf 260×108, market 300×166, shortcuts 490×100, cal 252×244, world 150×80, note 250×100, claude 165×38. `dock`, `music`, `wave`, `shortcuts`, `note` i `claude` mogą być tylko raz.
+Sizes at `s` = 1 on a 1920×1080 screen, in pixels: clock 470×310 (minimal 470×205, stack 470×345, mono 470×80, pill 420×120, giant 780×350, word 900×235, wide 1240×210, date 700×285), weather 190×105, wave 445×76, music 380×136, dock 780×130 (grid up to 780×330), perf 260×108, market 300×166, shortcuts 490×100, cal 252×244, world 150×80, note 250×100, claude 165×38. `dock`, `music`, `wave`, `shortcuts`, `note` and `claude` can appear only once.
 
-Opcje zegara w `o`: `style` (Minimalne: `minimal`, `split`, `vert`, `text`, `mono`, `word`, `wide`, `hand`; Duże i odważne: `giant`, `skew`, `line`, `over`, `post`, `echo`; Kolorowe kształty: `stack`, `tower`, `petal`, `tiles`; Szkło i ekran blokady: `lock`, `ice`, `pill`; Retro: `flip`, `seg`, `dots`, `tube`; Tarcze: `dial`, `geo`, `pilot`, `orbit`, `roman`; Z datą i pogodą: `date`, `week`, `arc`, `tick`, `day`), `font` (`Bahnschrift`, `Segoe`, `Mono`, `Serif`, `Black`, `Outfit`, `Manrope`, `Rubik`, `Barlow`, `Fraunces`, `Cormorant`, `JetBrains`, `Unbounded`, `Caveat`), `w` (grubość 200 do 900 co 100), `color` (`white` czyli domyślny, `cream`, `acc` albo `#rrggbb`), `c2` (drugi kolor `#rrggbb`), `grad` (gradient), `op` (widoczność 20 do 100), `lay` (`row`, `stack`), `wx` (pogoda w zegarze), `al` (`left`, `center`, `right`), `date`, `sec`, `day`, `depth`. SynDesk sam wykrywa pierwszy plan każdej tapety i chowa za nim zegar, jeśli ten stoi przy krawędzi góry, drzewa czy budynku i godzina jest dalej czytelna. `depth: false` wyłącza to dla jednego zegara, a ogólne `depthAuto: false` wyłącza dla wszystkich, także przy `depth: true`. Najlepiej wygląda styl `giant` zasłonięty od dołu w około jednej piątej. Dla `pill` i `tick` nie działa. Pogoda przyjmuje `al`: `left` albo `right`. Każdy widget przyjmuje `bg`: `glass`, `clear`, `dark`.
+Clock options in `o`: `style` (Minimal: `minimal`, `split`, `vert`, `text`, `mono`, `word`, `wide`, `hand`; Big and bold: `giant`, `skew`, `line`, `over`, `post`, `echo`; Colour shapes: `stack`, `tower`, `petal`, `tiles`; Glass and lock screen: `lock`, `ice`, `pill`; Retro: `flip`, `seg`, `dots`, `tube`; Dials: `dial`, `geo`, `pilot`, `orbit`, `roman`; With date and weather: `date`, `week`, `arc`, `tick`, `day`), `font` (`Bahnschrift`, `Segoe`, `Mono`, `Serif`, `Black`, `Outfit`, `Manrope`, `Rubik`, `Barlow`, `Fraunces`, `Cormorant`, `JetBrains`, `Unbounded`, `Caveat`), `w` (weight 200 to 900 in steps of 100), `color` (`white`, the default, `cream`, `acc` or `#rrggbb`), `c2` (second colour `#rrggbb`), `grad` (gradient), `op` (opacity 20 to 100), `lay` (`row`, `stack`), `wx` (weather in the clock), `al` (`left`, `center`, `right`), `date`, `sec`, `day`, `depth`. SynDesk detects the foreground of each wallpaper and hides the clock behind it if the clock sits at the edge of a mountain, tree or building and the time stays readable. `depth: false` turns this off for one clock, and the global `depthAuto: false` turns it off for all, even with `depth: true`. The `giant` style looks best covered from below by about a fifth. It does not work for `pill` and `tick`. Weather accepts `al`: `left` or `right`. Every widget accepts `bg`: `glass`, `clear`, `dark`.
 
-Kroki skrótu, każdy w osobnej linii: `url https://…`, `app Nazwa programu`, `open ścieżka`, `wait 2`. Nazwy programów bierz z `info.apps`.
+Shortcut steps, one per line: `url https://…`, `app Program name`, `open path`, `wait 2`. Take program names from `info.apps`.
 
-## Gotowe wyglądy
-Jeśli człowiek nie ma własnej wizji, zacznij od jednego z nich (`{"preset":"szczyt"}`) i dopasuj resztę.
+## Ready-made looks
+If the person has no vision of their own, start with one of these (`{"preset":"szczyt"}`) and adjust the rest.
 
-| Nazwa | Jak wygląda |
+| Name | How it looks |
 |---|---|
-| `szczyt` | wielki zegar za ośnieżoną granią, ciepły krem |
-| `zorza` | zorza nad fiordem, cienki zegar |
-| `swit` | mgła i skały o świcie, dzień tygodnia szeryfową czcionką |
-| `wydmy` | ciemny piasek, wyśrodkowany napis |
-| `zima` | jasna, oszczędna, ciemne napisy |
-| `kosmos` | mgławica, zegar konsolowy, obciążenie i wykres |
-| `miasto` | nocne wieżowce, zegar między nimi |
-| `mgla` | złota mgła, duża data i kalendarz |
+| `szczyt` | giant clock behind a snowy ridge, warm cream |
+| `zorza` | aurora over a fjord, thin clock |
+| `swit` | mist and rocks at dawn, weekday in a serif font |
+| `wydmy` | dark sand, centred lettering |
+| `zima` | bright, sparse, dark text |
+| `kosmos` | nebula, console clock, system load and chart |
+| `miasto` | skyscrapers at night, clock between them |
+| `mgla` | golden mist, large date and calendar |
 
-## Układ, który dobrze wygląda
-- Policz prostokąty i sprawdź, że nic na siebie nie nachodzi i nic nie wychodzi poza ekran. Zostaw 3% marginesu.
-- Od 3 do 7 widgetów. Środek ekranu zostaw pusty, jeśli tapeta ma tam główny motyw.
-- Wyrównuj do wspólnych krawędzi: ta sama wartość `x` w kolumnie, ta sama `y` w rzędzie.
-- Jasna tapeta: `dim` od 0.3 w górę. Ciemna: 0.1–0.25.
+## A layout that looks good
+- Work out the rectangles and check that nothing overlaps and nothing leaves the screen. Keep a 3% margin.
+- 3 to 7 widgets. Leave the middle of the screen empty if the wallpaper has its main subject there.
+- Align to shared edges: the same `x` in a column, the same `y` in a row.
+- Bright wallpaper: `dim` 0.3 and up. Dark: 0.1–0.25.
 
-## Czego nie robić
-- Nie edytuj `config.json`. Działający program go nadpisze.
-- Nie wpisuj kroków `cmd`. SynDesk je odrzuci, polecenia systemowe dodaje tylko człowiek w panelu.
-- Autostart, chowanie paska Windows i zastąpienie Eksploratora zmienia tylko człowiek w ustawieniach.
-- Pliki na komputerze czytaj tylko wtedy, gdy człowiek o to prosi. Tapety z internetu pobieraj po jego zgodzie.
+## What not to do
+- Do not edit `config.json`. The running program will overwrite it.
+- Do not write `cmd` steps. SynDesk rejects them; only the person adds system commands, in the panel.
+- Autostart, hiding the Windows taskbar and replacing Explorer are changed only by the person, in settings.
+- Read files on the computer only when the person asks. Download wallpapers from the internet only after they agree.

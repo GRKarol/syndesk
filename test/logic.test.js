@@ -120,12 +120,24 @@ const PW = require('../power');
 test('zasilanie: polecenia dla kazdego systemu, tryb probny niczego nie uruchamia', async () => {
   assert.deepEqual(PW.command('win32', 'shutdown'), ['shutdown.exe', ['/s', '/t', '0']]); assert.deepEqual(PW.command('linux', 'shutdown'), ['systemctl', ['poweroff']]); assert.match(PW.command('darwin', 'shutdown')[1][1], /shut down/);
   for (const p of ['win32', 'linux', 'darwin']) for (const k of ['lock', 'sleep', 'restart', 'shutdown', 'logoff']) assert.ok(PW.command(p, k, { XDG_SESSION_ID: '3' }), p + k);
-  assert.equal(PW.command('win32', 'sleep')[0], 'powershell.exe'); assert.match(PW.command('win32', 'sleep')[1].join(' '), /SetSuspendState\('Suspend'/);
+  assert.equal(PW.command('win32', 'sleep')[0], 'powershell.exe');
   assert.equal(PW.command('win32', 'format'), null); assert.equal(PW.command('linux', 'logoff', {}), null);
   const calls = [], exec = (f, a, o, cb) => { calls.push([f, ...a]); cb(null); }, log = [];
   assert.deepEqual(await PW.run('linux', 'shutdown', { env: { SYNDESK_POWER_DRY: '1' }, exec, log: m => log.push(m) }), { ok: true, dry: true }); assert.equal(calls.length, 0); assert.match(log[0], /DRY: systemctl poweroff/);
   assert.equal((await PW.run('win32', 'shutdown', { env: {}, exec })).ok, true); assert.deepEqual(calls, [['shutdown.exe', '/s', '/t', '0']]);
   assert.equal((await PW.run('win32', 'shutdown', { env: {}, exec: (f, a, o, cb) => cb(new Error('x')) })).ok, false);
+});
+test('zasilanie: uspij w Windows nie hibernuje (Modern Standby gasi ekran, SetSuspendState tylko przy S3)', async () => {
+  const [f, a] = PW.command('win32', 'sleep'), s = a.join(' ');
+  assert.equal(f, 'powershell.exe'); assert.doesNotMatch(s, /rundll32|Forms\.Application/);
+  assert.match(s, /GetPwrCapabilities/); assert.match(s, /\$c\[5\] -and -not \$c\[20\]/, 'S3 jest i nie ma AoAc');
+  for (const m of s.matchAll(/SetSuspendState\(([^)]*)\)/g)) if (!/bool h/.test(m[1])) assert.equal(m[1].split(',')[0].trim(), '$false', 'hibernacja zawsze false');
+  assert.match(s, /PostMessage\(\[IntPtr\]0xFFFF, 0x0112, \[IntPtr\]0xF170, \[IntPtr\]2\)/, 'SC_MONITORPOWER 2 = zgas ekran');
+  if (process.platform !== 'win32') return;
+  // te same argumenty co w aplikacji, ale SYNDESK_SLEEP_PROBE: skrypt tylko wypisuje decyzje, komputer zostaje wlaczony
+  const out = await new Promise((res, rej) => require('child_process').execFile(f, a, { windowsHide: true, env: { ...process.env, SYNDESK_SLEEP_PROBE: '1' } }, (e, o, er) => e ? rej(new Error(er || e.message)) : res(o.trim())));
+  assert.ok(['suspend', 'screenoff'].includes(out), out);
+  if (process.env.SYNDESK_EXPECT_SLEEP) assert.equal(out, process.env.SYNDESK_EXPECT_SLEEP);
 });
 
 const LX = require('../plat-linux'), MC = require('../plat-mac'), PL = require('../plat');
